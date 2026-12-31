@@ -229,6 +229,14 @@ export default function App() {
     );
   }
 
+  const handleSelectBoard = useCallback((nextBoardId) => {
+    if (nextBoardId === activeBoardId) return;
+    setTaskModalState(null);
+    setColumns([]);
+    setTasks([]);
+    setActiveBoardId(nextBoardId);
+  }, [activeBoardId]);
+
   const activeBoard = boards.find((b) => b.id === activeBoardId) || null;
 
   // Create Board (owner_id triggers on_board_created -> board_members)
@@ -329,6 +337,10 @@ export default function App() {
   };
 
   const handleMoveTask = async (taskId, targetColumnId) => {
+    if (!columns.some((c) => c.id === targetColumnId)) {
+      showToast(`Invalid column_id (${targetColumnId}) for active board`);
+      return;
+    }
     const prevTasks = tasks;
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, columnId: targetColumnId } : t))
@@ -337,11 +349,13 @@ export default function App() {
       .from('tasks')
       .update({ column_id: targetColumnId })
       .eq('id', taskId)
+      .eq('board_id', activeBoardId)
       .select(TASK_SELECT)
       .single();
     if (error) {
+      console.error('Task move failed:', { taskId, board_id: activeBoardId, column_id: targetColumnId, error });
       setTasks(prevTasks);
-      showToast(error.message);
+      showToast(`Move failed (${error.code || 'error'}): ${error.message}`);
       return;
     }
     const colTitle = columns.find((c) => c.id === targetColumnId)?.title;
@@ -349,6 +363,10 @@ export default function App() {
   };
 
   const handleQuickAddTask = async (columnId, title) => {
+    if (!columns.some((c) => c.id === columnId)) {
+      showToast('Please select a valid column before creating a task.');
+      return;
+    }
     const colTaskCount = tasks.filter((t) => t.columnId === columnId).length;
     const { data, error } = await supabase
       .from('tasks')
@@ -363,7 +381,8 @@ export default function App() {
       .select(TASK_SELECT)
       .single();
     if (error) {
-      showToast(error.message);
+      console.error('Quick add task failed:', { board_id: activeBoardId, column_id: columnId, error });
+      showToast(`Create failed (${error.code || 'error'}): ${error.message}`);
       return;
     }
     setTasks((prev) => [...prev, mapTaskFromDb(data, 0)]);
@@ -371,8 +390,11 @@ export default function App() {
   };
 
   const handleSaveTask = async (payload) => {
+    let resolvedColumnId = null;
     try {
-      const resolvedColumnId = await ensureColumnId(payload.columnId);
+      resolvedColumnId = await ensureColumnId(
+        columns.some((c) => c.id === payload.columnId) ? payload.columnId : null
+      );
       const existingPos = payload.id
         ? tasks.find((t) => t.id === payload.id)?.position ?? 0
         : tasks.filter((t) => t.columnId === resolvedColumnId).length;
@@ -388,6 +410,7 @@ export default function App() {
           .from('tasks')
           .update(dbPayload)
           .eq('id', payload.id)
+          .eq('board_id', activeBoardId)
           .select(TASK_SELECT)
           .single();
         if (error) throw error;
@@ -408,7 +431,14 @@ export default function App() {
         showToast('Task created');
       }
     } catch (err) {
-      showToast(err?.message || 'Failed to save task');
+      console.error('Save task failed:', {
+        board_id: activeBoardId,
+        column_id: resolvedColumnId,
+        error: err,
+      });
+      showToast(
+        `${err?.code ? `[${err.code}] ` : ''}${err?.message || 'Failed to save task'} (col: ${resolvedColumnId || 'none'})`
+      );
     }
   };
 
@@ -434,7 +464,7 @@ export default function App() {
         user={getUserProfile(user)}
         boards={boards}
         activeBoardId={activeBoardId}
-        onSelectBoard={setActiveBoardId}
+        onSelectBoard={handleSelectBoard}
         onOpenCreateBoard={() => setShowCreateBoard(true)}
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}

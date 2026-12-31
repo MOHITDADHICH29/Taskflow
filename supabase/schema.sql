@@ -231,3 +231,4 @@ where event_object_schema = 'public'
 
 -- 7. Reload PostgREST schema cache
 notify pgrst, 'reload schema';
+

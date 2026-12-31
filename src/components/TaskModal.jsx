@@ -38,9 +38,12 @@ export default function TaskModal({
   const [title, setTitle] = useState(task?.title || '');
   const [description, setDescription] = useState(task?.description || '');
   const [dueDate, setDueDate] = useState(task?.dueDate || '');
-  const [columnId, setColumnId] = useState(
-    task?.columnId || defaultColumnId || columns[0]?.id || ''
-  );
+  const [columnId, setColumnId] = useState(() => {
+    const candidate = task?.columnId || defaultColumnId || '';
+    return columns.some((c) => c.id === candidate)
+      ? candidate
+      : columns[0]?.id || '';
+  });
   const [priority, setPriority] = useState(task?.priority || 'medium');
   const [labels, setLabels] = useState(task?.labels || []);
   const [coverColor, setCoverColor] = useState(task?.coverColor || '');
@@ -149,9 +152,19 @@ export default function TaskModal({
     setNewCheckItem('');
   };
 
+  useEffect(() => {
+    if (!columns.some((c) => c.id === columnId)) {
+      setColumnId(columns[0]?.id || '');
+    }
+  }, [columns, columnId]);
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (!columnId || !columns.some((c) => c.id === columnId)) {
+      setUrlError('Create a column first before saving a task.');
+      return;
+    }
     if (!isValidHttpUrl(submissionUrl)) {
       setUrlError('Please enter a valid http:// or https:// URL.');
       return;
@@ -583,7 +596,8 @@ export default function TaskModal({
           </button>
           <button
             type="submit"
-            className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs cursor-pointer"
+            disabled={columns.length === 0 || !columnId}
+            className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-xs cursor-pointer"
           >
             Save Task
           </button>
