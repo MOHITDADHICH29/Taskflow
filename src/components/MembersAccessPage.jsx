@@ -25,7 +25,7 @@ export default function MembersAccessPage({
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [userIdInput, setUserIdInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
   const [role, setRole] = useState('editor');
   const [busy, setBusy] = useState(false);
 
@@ -55,21 +55,21 @@ export default function MembersAccessPage({
 
   const handleAddMember = async (e) => {
     e.preventDefault();
-    const targetId = userIdInput.trim();
-    if (!targetId) return;
+    const cleanEmail = emailInput.trim().toLowerCase();
+    if (!cleanEmail) return;
     setBusy(true);
     setError('');
-    const { error: err } = await supabase.from('board_members').insert({
-      board_id: board.id,
-      user_id: targetId,
-      role,
+    const { error: err } = await supabase.rpc('add_board_member_by_email', {
+      p_board_id: board.id,
+      p_email: cleanEmail,
+      p_role: role,
     });
     setBusy(false);
     if (err) {
       setError(err.message);
       return;
     }
-    setUserIdInput('');
+    setEmailInput('');
     setRole('editor');
     await loadMembers();
   };
@@ -135,16 +135,16 @@ export default function MembersAccessPage({
           <div className="flex items-center gap-2 mb-4">
             <UserPlus className="w-4 h-4 text-indigo-600" />
             <h2 className="text-sm font-semibold text-slate-800">
-              Add Member by User UUID
+              Add Member by Email
             </h2>
           </div>
           <form onSubmit={handleAddMember} className="flex flex-col sm:flex-row gap-2.5">
             <input
-              type="text"
+              type="email"
               required
-              value={userIdInput}
-              onChange={(e) => setUserIdInput(e.target.value)}
-              placeholder="Supabase Auth User UUID (e.g. 550e8400-e29b-...)"
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              placeholder="teammate@example.com"
               className="flex-1 px-3 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
             <select
