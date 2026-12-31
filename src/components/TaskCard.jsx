@@ -35,6 +35,7 @@ export function TaskCardContent({ task, isDragging = false }) {
       ? 'bg-amber-50 text-amber-700 border border-amber-200'
       : 'bg-slate-100 text-slate-600';
 
+  const gcalUrl = task.dueDate && !isDragging ? buildGoogleCalendarUrl(task) : null;
   return (
     <div
       className={`bg-white rounded-xl border border-slate-200 overflow-hidden transition-all select-none ${
@@ -123,9 +124,9 @@ export function TaskCardContent({ task, isDragging = false }) {
             )}
           </div>
 
-          {task.dueDate && !isDragging && (
+          {gcalUrl && (
             <a
-              href={buildGoogleCalendarUrl(task)}
+              href={gcalUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
@@ -152,6 +153,7 @@ export default function TaskCard({ task, onClick }) {
     ? { transform: CSS.Translate.toString(transform) }
     : undefined;
 
+  const gcalUrl = task.dueDate && !isDragging ? buildGoogleCalendarUrl(task) : null;
   return (
     <div
       ref={setNodeRef}

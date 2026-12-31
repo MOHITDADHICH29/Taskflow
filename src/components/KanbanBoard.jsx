@@ -652,7 +652,7 @@ export default function KanbanBoard({
                                   <Link2 className="w-4 h-4" />
                                 </a>
                               )}
-                              {task.dueDate && (
+                              {task.dueDate && buildGoogleCalendarUrl(task) && (
                                 <a
                                   href={buildGoogleCalendarUrl(task)}
                                   target="_blank"

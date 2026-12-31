@@ -52,19 +52,45 @@ export const COVER_COLORS = [
   { id: 'bg-violet-500', label: 'Violet', className: 'bg-violet-500' },
 ];
 
+export function toSafeDate(value) {
+  if (!value) return null;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    const parsed = new Date(`${value.trim()}T00:00:00`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function formatGoogleCalendarDate(value) {
+  const date = toSafeDate(value);
+  if (!date) return null;
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
 export function formatShortDate(isoDate) {
-  if (!isoDate) return '';
-  const date = new Date(isoDate + 'T00:00:00');
-  if (Number.isNaN(date.getTime())) return isoDate;
+  const date = toSafeDate(isoDate);
+  if (!date) return '';
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+export function formatSafeTimestamp(value) {
+  const date = toSafeDate(value);
+  if (!date) return '';
+  return date.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 export function getDueStatus(isoDate, isCompleted = false) {
   if (!isoDate || isCompleted) return 'normal';
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const due = new Date(isoDate + 'T00:00:00');
-  if (Number.isNaN(due.getTime())) return 'normal';
+  const due = toSafeDate(isoDate);
+  if (!due) return 'normal';
   const diffDays = Math.ceil((due.getTime() - today.getTime()) / 86400000);
   if (diffDays < 0) return 'overdue';
   if (diffDays <= 3) return 'due_soon';
@@ -82,22 +108,26 @@ export function isValidHttpUrl(value) {
 }
 
 export function buildGoogleCalendarUrl(task) {
-  if (!task?.dueDate) return '#';
-  const compact = task.dueDate.replace(/-/g, '');
-  const nextDate = new Date(task.dueDate + 'T00:00:00');
-  nextDate.setDate(nextDate.getDate() + 1);
-  const endCompact = nextDate.toISOString().slice(0, 10).replace(/-/g, '');
+  const start = toSafeDate(task?.dueDate);
+  if (!start) return null;
+  const end = new Date(start.getTime());
+  end.setDate(end.getDate() + 1);
+
+  const startStr = formatGoogleCalendarDate(start);
+  const endStr = formatGoogleCalendarDate(end);
+  if (!startStr || !endStr) return null;
+
   const details = [
-    task.description || '',
-    task.submissionUrl ? `Submission: ${task.submissionUrl}` : '',
+    task?.description || '',
+    task?.submissionUrl ? `Submission: ${task.submissionUrl}` : '',
   ]
     .filter(Boolean)
     .join('\n\n');
 
   const params = new URLSearchParams({
     action: 'TEMPLATE',
-    text: task.title || 'TaskFlow Task',
-    dates: `${compact}/${endCompact}`,
+    text: task?.title || 'TaskFlow Task',
+    dates: `${startStr}/${endStr}`,
     details,
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;

@@ -17,6 +17,7 @@ import {
   LABELS,
   PRIORITIES,
   buildGoogleCalendarUrl,
+  formatSafeTimestamp,
   isValidHttpUrl,
 } from '../lib/constants';
 import { supabase } from '../lib/supabase';
@@ -394,12 +395,7 @@ export default function TaskModal({
                               ? currentUserEmail || 'You'
                               : 'Member'}{' '}
                             ·{' '}
-                            {new Date(cm.createdAt).toLocaleString('en-US', {
-                              month: 'short',
-                              day: 'numeric',
-                              hour: 'numeric',
-                              minute: '2-digit',
-                            })}
+                            {formatSafeTimestamp(cm.createdAt)}
                           </span>
                           {cm.userId === currentUserId && (
                             <button
@@ -482,7 +478,7 @@ export default function TaskModal({
                 onChange={(e) => setDueDate(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
-              {dueDate && (
+              {dueDate && buildGoogleCalendarUrl({ title, description, dueDate, submissionUrl }) && (
                 <a
                   href={buildGoogleCalendarUrl({
                     title,
