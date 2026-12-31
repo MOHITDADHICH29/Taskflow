@@ -5,6 +5,15 @@ import {
   missingEnvVars,
   supabase,
 } from './lib/supabase';
+import {
+  BOARD_SELECT,
+  COLUMN_SELECT,
+  TASK_SELECT,
+  mapBoardFromDb,
+  mapColumnFromDb,
+  mapTaskFromDb,
+  mapTaskToDb,
+} from './lib/mappers';
 import { getUserProfile } from './lib/constants';
 import AuthPage from './components/AuthPage';
 import Navbar from './components/Navbar';
@@ -12,23 +21,6 @@ import KanbanBoard from './components/KanbanBoard';
 import TaskModal from './components/TaskModal';
 import CreateBoardModal from './components/CreateBoardModal';
 import Toast from './components/Toast';
-
-function mapTaskFromDb(row, commentCount = 0) {
-  return {
-    id: row.id,
-    boardId: row.board_id,
-    columnId: row.column_id,
-    title: row.title,
-    description: row.description || '',
-    dueDate: row.due_date || '',
-    priority: row.priority || 'medium',
-    labels: row.labels || [],
-    coverColor: row.cover_color || '',
-    submissionUrl: row.submission_url || '',
-    checklist: row.checklist || [],
-    commentCount,
-  };
-}
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -60,7 +52,7 @@ export default function App() {
   const showToast = useCallback((message) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ id: Date.now(), message });
-    toastTimerRef.current = setTimeout(() => setToast(null), 3000);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
   useEffect(() => {
@@ -78,8 +70,9 @@ export default function App() {
       return undefined;
     }
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data, error }) => {
       if (!mounted) return;
+      if (error) showToast(error.message);
       setSession(data?.session || null);
       setAuthLoading(false);
     });
@@ -100,22 +93,21 @@ export default function App() {
       mounted = false;
       listener?.subscription?.unsubscribe();
     };
-  }, []);
+  }, [showToast]);
 
   const user = session?.user || null;
 
-  // Fetch user's boards
+  // Fetch boards accessible via RLS (owner_id or board_members)
   const fetchBoards = useCallback(async () => {
     if (!supabase || !user) return;
     setBoardsLoading(true);
     try {
       const { data, error } = await supabase
         .from('boards')
-        .select('id, title, description, created_at')
-        .eq('user_id', user.id)
+        .select(BOARD_SELECT)
         .order('created_at', { ascending: true });
       if (error) throw error;
-      const list = data || [];
+      const list = (data || []).map(mapBoardFromDb);
       setBoards(list);
       setActiveBoardId((prev) =>
         prev && list.some((b) => b.id === prev) ? prev : list[0]?.id || null
@@ -133,7 +125,7 @@ export default function App() {
     }
   }, [user, isRecoveryMode, fetchBoards]);
 
-  // Fetch active board's columns, tasks, and comment counts
+  // Fetch active board columns, tasks, and comment counts
   const fetchBoardData = useCallback(async () => {
     if (!supabase || !user || !activeBoardId) {
       setColumns([]);
@@ -145,15 +137,14 @@ export default function App() {
       const [colsRes, tasksRes] = await Promise.all([
         supabase
           .from('board_columns')
-          .select('id, title, color, position')
-          .eq('user_id', user.id)
+          .select(COLUMN_SELECT)
           .eq('board_id', activeBoardId)
           .order('position', { ascending: true }),
         supabase
           .from('tasks')
-          .select('*')
-          .eq('user_id', user.id)
+          .select(TASK_SELECT)
           .eq('board_id', activeBoardId)
+          .order('position', { ascending: true })
           .order('created_at', { ascending: true }),
       ]);
       if (colsRes.error) throw colsRes.error;
@@ -162,19 +153,20 @@ export default function App() {
       const taskRows = tasksRes.data || [];
       let countMap = {};
       if (taskRows.length > 0) {
-        const ids = taskRows.map((t) => t.id);
-        const { data: commentsData } = await supabase
+        const { data: commentsData, error: commentsErr } = await supabase
           .from('task_comments')
           .select('task_id')
-          .in('task_id', ids);
-        if (commentsData) {
+          .eq('board_id', activeBoardId);
+        if (commentsErr) {
+          showToast(commentsErr.message);
+        } else if (commentsData) {
           for (const c of commentsData) {
             countMap[c.task_id] = (countMap[c.task_id] || 0) + 1;
           }
         }
       }
 
-      setColumns(colsRes.data || []);
+      setColumns((colsRes.data || []).map(mapColumnFromDb));
       setTasks(taskRows.map((row) => mapTaskFromDb(row, countMap[row.id] || 0)));
     } catch (err) {
       showToast(err?.message || 'Failed to load board data');
@@ -239,70 +231,65 @@ export default function App() {
 
   const activeBoard = boards.find((b) => b.id === activeBoardId) || null;
 
-  // Create Board
+  // Create Board (owner_id triggers on_board_created -> board_members)
   const handleCreateBoard = async ({ title, description }) => {
     const { data, error } = await supabase
       .from('boards')
-      .insert({ user_id: user.id, title, description: description || '' })
-      .select('id, title, description, created_at')
+      .insert({
+        title: title.trim(),
+        description: (description || '').trim(),
+        owner_id: user.id,
+      })
+      .select(BOARD_SELECT)
       .single();
     if (error) {
       showToast(error.message);
       return;
     }
-    setBoards((prev) => [...prev, data]);
-    setActiveBoardId(data.id);
-    showToast(`Board "${title}" created`);
+    const created = mapBoardFromDb(data);
+    setBoards((prev) => [...prev, created]);
+    setActiveBoardId(created.id);
+    showToast(`Board "${created.title}" created`);
   };
 
-  // Column mutations
-  const handleAddColumn = async (title, color) => {
+  // Column mutations (exact columns: id, board_id, title, position, created_at)
+  const handleAddColumn = async (title) => {
     if (!activeBoardId) return;
     const { data, error } = await supabase
       .from('board_columns')
       .insert({
-        user_id: user.id,
         board_id: activeBoardId,
-        title,
-        color,
+        title: title.trim(),
         position: columns.length,
       })
-      .select()
+      .select(COLUMN_SELECT)
       .single();
     if (error) {
       showToast(error.message);
       return;
     }
-    setColumns((prev) => [...prev, data]);
+    setColumns((prev) => [...prev, mapColumnFromDb(data)]);
     showToast(`Column "${title}" created`);
   };
 
   const handleRenameColumn = async (colId, newTitle) => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('board_columns')
-      .update({ title: newTitle })
+      .update({ title: newTitle.trim() })
       .eq('id', colId)
-      .eq('user_id', user.id);
+      .select(COLUMN_SELECT)
+      .single();
     if (error) {
       showToast(error.message);
       return;
     }
     setColumns((prev) =>
-      prev.map((c) => (c.id === colId ? { ...c, title: newTitle } : c))
+      prev.map((c) => (c.id === colId ? mapColumnFromDb(data) : c))
     );
     showToast('Column renamed');
   };
 
-  const handleChangeColumnColor = async (colId, color) => {
-    const { error } = await supabase
-      .from('board_columns')
-      .update({ color })
-      .eq('id', colId)
-      .eq('user_id', user.id);
-    if (error) {
-      showToast(error.message);
-      return;
-    }
+  const handleChangeColumnColor = (colId, color) => {
     setColumns((prev) =>
       prev.map((c) => (c.id === colId ? { ...c, color } : c))
     );
@@ -312,8 +299,7 @@ export default function App() {
     const { error } = await supabase
       .from('board_columns')
       .delete()
-      .eq('id', colId)
-      .eq('user_id', user.id);
+      .eq('id', colId);
     if (error) {
       showToast(error.message);
       return;
@@ -323,24 +309,23 @@ export default function App() {
     showToast('Column deleted');
   };
 
-  // Task mutations
+  // Task mutations (exact columns via mapTaskToDb)
   const ensureColumnId = async (preferredId) => {
     if (preferredId) return preferredId;
     if (columns.length > 0) return columns[0].id;
     const { data, error } = await supabase
       .from('board_columns')
       .insert({
-        user_id: user.id,
         board_id: activeBoardId,
         title: 'To Do',
-        color: 'indigo',
         position: 0,
       })
-      .select()
+      .select(COLUMN_SELECT)
       .single();
     if (error) throw error;
-    setColumns([data]);
-    return data.id;
+    const mapped = mapColumnFromDb(data);
+    setColumns([mapped]);
+    return mapped.id;
   };
 
   const handleMoveTask = async (taskId, targetColumnId) => {
@@ -352,7 +337,8 @@ export default function App() {
       .from('tasks')
       .update({ column_id: targetColumnId })
       .eq('id', taskId)
-      .eq('user_id', user.id);
+      .select(TASK_SELECT)
+      .single();
     if (error) {
       setTasks(prevTasks);
       showToast(error.message);
@@ -363,16 +349,18 @@ export default function App() {
   };
 
   const handleQuickAddTask = async (columnId, title) => {
+    const colTaskCount = tasks.filter((t) => t.columnId === columnId).length;
     const { data, error } = await supabase
       .from('tasks')
-      .insert({
-        user_id: user.id,
-        board_id: activeBoardId,
-        column_id: columnId,
-        title,
-        priority: 'medium',
-      })
-      .select()
+      .insert(
+        mapTaskToDb(
+          { title, description: '', dueDate: null, priority: 'medium', submissionUrl: null },
+          activeBoardId,
+          columnId,
+          colTaskCount
+        )
+      )
+      .select(TASK_SELECT)
       .single();
     if (error) {
       showToast(error.message);
@@ -385,26 +373,22 @@ export default function App() {
   const handleSaveTask = async (payload) => {
     try {
       const resolvedColumnId = await ensureColumnId(payload.columnId);
-      const dbPayload = {
-        user_id: user.id,
-        board_id: activeBoardId,
-        column_id: resolvedColumnId,
-        title: payload.title,
-        description: payload.description,
-        due_date: payload.dueDate || null,
-        priority: payload.priority,
-        labels: payload.labels,
-        cover_color: payload.coverColor,
-        submission_url: payload.submissionUrl || null,
-        checklist: payload.checklist,
-      };
+      const existingPos = payload.id
+        ? tasks.find((t) => t.id === payload.id)?.position ?? 0
+        : tasks.filter((t) => t.columnId === resolvedColumnId).length;
+      const dbPayload = mapTaskToDb(
+        payload,
+        activeBoardId,
+        resolvedColumnId,
+        existingPos
+      );
+
       if (payload.id) {
         const { data, error } = await supabase
           .from('tasks')
           .update(dbPayload)
           .eq('id', payload.id)
-          .eq('user_id', user.id)
-          .select()
+          .select(TASK_SELECT)
           .single();
         if (error) throw error;
         setTasks((prev) =>
@@ -417,7 +401,7 @@ export default function App() {
         const { data, error } = await supabase
           .from('tasks')
           .insert(dbPayload)
-          .select()
+          .select(TASK_SELECT)
           .single();
         if (error) throw error;
         setTasks((prev) => [...prev, mapTaskFromDb(data, 0)]);
@@ -429,11 +413,7 @@ export default function App() {
   };
 
   const handleDeleteTask = async (taskId) => {
-    const { error } = await supabase
-      .from('tasks')
-      .delete()
-      .eq('id', taskId)
-      .eq('user_id', user.id);
+    const { error } = await supabase.from('tasks').delete().eq('id', taskId);
     if (error) {
       showToast(error.message);
       return;
@@ -521,6 +501,7 @@ export default function App() {
       {taskModalState && (
         <TaskModal
           task={taskModalState.mode === 'edit' ? taskModalState.task : null}
+          boardId={activeBoardId}
           defaultColumnId={taskModalState.columnId}
           columns={columns}
           currentUserId={user.id}

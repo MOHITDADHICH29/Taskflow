@@ -20,9 +20,11 @@ import {
   isValidHttpUrl,
 } from '../lib/constants';
 import { supabase } from '../lib/supabase';
+import { COMMENT_SELECT, mapCommentFromDb } from '../lib/mappers';
 
 export default function TaskModal({
   task,
+  boardId,
   defaultColumnId,
   columns = [],
   currentUserId,
@@ -61,44 +63,48 @@ export default function TaskModal({
     setCommentError('');
     supabase
       .from('task_comments')
-      .select('id, task_id, user_id, body, created_at')
+      .select(COMMENT_SELECT)
       .eq('task_id', task.id)
+      .eq('board_id', boardId || task.boardId)
       .order('created_at', { ascending: true })
       .then(({ data, error }) => {
         if (!active) return;
         if (error) {
           setCommentError(error.message);
         } else {
-          setComments(data || []);
-          onCommentCountChange?.(task.id, (data || []).length);
+          const mapped = (data || []).map(mapCommentFromDb);
+          setComments(mapped);
+          onCommentCountChange?.(task.id, mapped.length);
         }
         setCommentsLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [task?.id]);
+  }, [task?.id, boardId]);
 
   const handleAddComment = async () => {
     const body = commentBody.trim();
-    if (!body || !task?.id || !supabase) return;
+    const resolvedBoardId = boardId || task?.boardId;
+    if (!body || !task?.id || !resolvedBoardId || !supabase) return;
     setCommentBusy(true);
     setCommentError('');
     const { data, error } = await supabase
       .from('task_comments')
       .insert({
         task_id: task.id,
+        board_id: resolvedBoardId,
         user_id: currentUserId,
         body,
       })
-      .select('id, task_id, user_id, body, created_at')
+      .select(COMMENT_SELECT)
       .single();
     setCommentBusy(false);
     if (error) {
       setCommentError(error.message);
       return;
     }
-    const next = [...comments, data];
+    const next = [...comments, mapCommentFromDb(data)];
     setComments(next);
     setCommentBody('');
     onCommentCountChange?.(task.id, next.length);
@@ -371,18 +377,18 @@ export default function TaskModal({
                       >
                         <div className="flex items-center justify-between gap-2 mb-1">
                           <span className="text-[11px] font-medium text-slate-500">
-                            {cm.user_id === currentUserId
+                            {cm.userId === currentUserId
                               ? currentUserEmail || 'You'
                               : 'Member'}{' '}
                             ·{' '}
-                            {new Date(cm.created_at).toLocaleString('en-US', {
+                            {new Date(cm.createdAt).toLocaleString('en-US', {
                               month: 'short',
                               day: 'numeric',
                               hour: 'numeric',
                               minute: '2-digit',
                             })}
                           </span>
-                          {cm.user_id === currentUserId && (
+                          {cm.userId === currentUserId && (
                             <button
                               type="button"
                               onClick={() => handleDeleteComment(cm.id)}
