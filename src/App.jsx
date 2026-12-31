@@ -250,6 +250,30 @@ export default function App() {
     [showToast]
   );
 
+  const activeBoard = boards.find((b) => b.id === activeBoardId) || null;
+  const currentUserRole = (
+    activeBoard && user?.id
+      ? boardStats[activeBoard.id]?.userRole || ''
+      : ''
+  ).toLowerCase();
+  const isOwner = Boolean(activeBoard && user?.id && activeBoard.ownerId === user.id);
+  const canEditBoard = Boolean(
+    user?.id &&
+      activeBoardId &&
+      activeBoard &&
+      (isOwner || currentUserRole === 'owner' || currentUserRole === 'editor')
+  );
+
+  useEffect(() => {
+    if (activeBoardId && user?.id) {
+      console.debug('[TaskFlow RBAC]', {
+        activeBoardId,
+        currentUserRole: currentUserRole || (isOwner ? 'owner' : 'unknown'),
+        canEditBoard,
+      });
+    }
+  }, [activeBoardId, user?.id, currentUserRole, isOwner, canEditBoard]);
+
   useEffect(() => {
     if (user && !isRecoveryMode && activeBoardId && currentView === 'board') {
       fetchBoardData();
@@ -301,18 +325,7 @@ export default function App() {
     );
   }
 
-  const activeBoard = boards.find((b) => b.id === activeBoardId) || null;
   const userProfile = getUserProfile(user);
-  const activeUserRole = (
-    (activeBoard && boardStats[activeBoard.id]?.userRole) ||
-    ''
-  ).toLowerCase();
-  const canEditBoard = Boolean(
-    activeBoard &&
-      (activeBoard.ownerId === user.id ||
-        activeUserRole === 'owner' ||
-        activeUserRole === 'editor')
-  );
 
   const handleCreateBoard = async ({ title, description }) => {
     const { data, error } = await supabase
@@ -346,7 +359,11 @@ export default function App() {
   };
 
   const handleAddColumn = async (title) => {
-    if (!activeBoardId || !canEditBoard) return;
+    if (!activeBoardId) return;
+    if (!canEditBoard) {
+      showToast('Viewers can only comment on tasks');
+      return;
+    }
     const { data, error } = await supabase
       .from('board_columns')
       .insert({
@@ -365,7 +382,10 @@ export default function App() {
   };
 
   const handleRenameColumn = async (colId, newTitle) => {
-    if (!canEditBoard) return;
+    if (!canEditBoard) {
+      showToast('Viewers can only comment on tasks');
+      return;
+    }
     const { data, error } = await supabase
       .from('board_columns')
       .update({ title: newTitle.trim() })
@@ -383,14 +403,20 @@ export default function App() {
   };
 
   const handleChangeColumnColor = (colId, color) => {
-    if (!canEditBoard) return;
+    if (!canEditBoard) {
+      showToast('Viewers can only comment on tasks');
+      return;
+    }
     setColumns((prev) =>
       prev.map((c) => (c.id === colId ? { ...c, color } : c))
     );
   };
 
   const handleDeleteColumn = async (colId) => {
-    if (!canEditBoard) return;
+    if (!canEditBoard) {
+      showToast('Viewers can only comment on tasks');
+      return;
+    }
     const { error } = await supabase
       .from('board_columns')
       .delete()
@@ -423,7 +449,10 @@ export default function App() {
   };
 
   const handleMoveTask = async (taskId, targetColumnId) => {
-    if (!canEditBoard) return;
+    if (!canEditBoard) {
+      showToast('Viewers can only comment on tasks');
+      return;
+    }
     if (!columns.some((c) => c.id === targetColumnId)) {
       showToast(`Invalid column_id (${targetColumnId}) for active board`);
       return;
@@ -450,7 +479,10 @@ export default function App() {
   };
 
   const handleQuickAddTask = async (columnId, title) => {
-    if (!canEditBoard) return;
+    if (!canEditBoard) {
+      showToast('Viewers can only comment on tasks');
+      return;
+    }
     if (!columns.some((c) => c.id === columnId)) {
       showToast('Please select a valid column before creating a task.');
       return;
@@ -478,7 +510,10 @@ export default function App() {
   };
 
   const handleSaveTask = async (payload) => {
-    if (!canEditBoard) return;
+    if (!canEditBoard) {
+      showToast('Viewers can only comment on tasks');
+      return;
+    }
     let resolvedColumnId = null;
     try {
       resolvedColumnId = await ensureColumnId(
@@ -532,7 +567,10 @@ export default function App() {
   };
 
   const handleDeleteTask = async (taskId) => {
-    if (!canEditBoard) return;
+    if (!canEditBoard) {
+      showToast('Viewers can only comment on tasks');
+      return;
+    }
     const { error } = await supabase.from('tasks').delete().eq('id', taskId);
     if (error) {
       showToast(error.message);

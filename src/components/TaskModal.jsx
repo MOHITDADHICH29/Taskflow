@@ -315,6 +315,7 @@ export default function TaskModal({
                     <input
                       type="checkbox"
                       checked={item.done}
+                      disabled={!canEdit}
                       onChange={() =>
                         setChecklist((prev) =>
                           prev.map((i) =>
@@ -322,7 +323,7 @@ export default function TaskModal({
                           )
                         )
                       }
-                      className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-default disabled:opacity-60"
                     />
                     <span
                       className={`text-sm flex-1 ${
@@ -331,44 +332,48 @@ export default function TaskModal({
                     >
                       {item.text}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setChecklist((prev) =>
-                          prev.filter((i) => i.id !== item.id)
-                        )
-                      }
-                      className="p-1 text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setChecklist((prev) =>
+                            prev.filter((i) => i.id !== item.id)
+                          )
+                        }
+                        className="p-1 text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
 
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newCheckItem}
-                  onChange={(e) => setNewCheckItem(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddCheckItem();
-                    }
-                  }}
-                  placeholder="Add a subtask..."
-                  className="flex-1 px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddCheckItem}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add
-                </button>
-              </div>
+              {canEdit && (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newCheckItem}
+                    onChange={(e) => setNewCheckItem(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCheckItem();
+                      }
+                    }}
+                    placeholder="Add a subtask..."
+                    className="flex-1 px-3 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCheckItem}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Supabase Comments */}
@@ -516,8 +521,11 @@ export default function TaskModal({
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => setPriority(p.id)}
-                    className={`py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                    disabled={!canEdit}
+                    onClick={() => canEdit && setPriority(p.id)}
+                    className={`py-1.5 rounded-lg text-xs font-medium border disabled:opacity-70 disabled:cursor-default ${
+                      canEdit ? 'cursor-pointer' : ''
+                    } ${
                       priority === p.id
                         ? `${p.className} ring-1 ring-slate-300`
                         : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'
@@ -540,8 +548,11 @@ export default function TaskModal({
                     <button
                       key={lbl.id}
                       type="button"
-                      onClick={() => toggleLabel(lbl.id)}
-                      className={`px-2 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                      disabled={!canEdit}
+                      onClick={() => canEdit && toggleLabel(lbl.id)}
+                      className={`px-2 py-1 rounded-md text-xs font-medium disabled:opacity-70 disabled:cursor-default ${
+                        canEdit ? 'cursor-pointer' : ''
+                      } ${
                         active
                           ? `${lbl.className} ring-1 ring-current/30`
                           : 'bg-white border border-slate-200 text-slate-500 hover:bg-slate-100'
@@ -563,12 +574,15 @@ export default function TaskModal({
                   <button
                     key={c.id || 'none'}
                     type="button"
+                    disabled={!canEdit}
                     title={c.label}
-                    onClick={() => setCoverColor(c.id)}
-                    className={`w-6 h-6 rounded-full ${c.className} cursor-pointer ${
+                    onClick={() => canEdit && setCoverColor(c.id)}
+                    className={`w-6 h-6 rounded-full ${c.className} disabled:opacity-70 disabled:cursor-default ${
+                      canEdit ? 'cursor-pointer' : ''
+                    } ${
                       coverColor === c.id
                         ? 'ring-2 ring-offset-2 ring-indigo-500 scale-110'
-                        : 'hover:scale-105'
+                        : canEdit ? 'hover:scale-105' : ''
                     }`}
                   />
                 ))}
@@ -593,23 +607,32 @@ export default function TaskModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 bg-white shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
-          >
-            {canEdit ? 'Cancel' : 'Close'}
-          </button>
-          {canEdit && (
-            <button
-              type="submit"
-              disabled={columns.length === 0 || !columnId}
-              className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-xs cursor-pointer"
-            >
-              Save Task
-            </button>
+        <div className="flex items-center justify-between gap-2 px-6 py-3.5 border-t border-slate-100 bg-white shrink-0">
+          {!canEdit ? (
+            <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
+              View only — comments enabled
+            </span>
+          ) : (
+            <div />
           )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+            >
+              {canEdit ? 'Cancel' : 'Close'}
+            </button>
+            {canEdit && (
+              <button
+                type="submit"
+                disabled={columns.length === 0 || !columnId}
+                className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-xs cursor-pointer"
+              >
+                Save Task
+              </button>
+            )}
+          </div>
         </div>
       </form>
     </div>
