@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { AlertTriangle, LayoutGrid, Plus } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import {
   isSupabaseConfigured,
   missingEnvVars,
@@ -17,7 +17,9 @@ import {
 import { getUserProfile } from './lib/constants';
 import AuthPage from './components/AuthPage';
 import Navbar from './components/Navbar';
+import BoardsDashboard from './components/BoardsDashboard';
 import KanbanBoard from './components/KanbanBoard';
+import MembersAccessPage from './components/MembersAccessPage';
 import TaskModal from './components/TaskModal';
 import CreateBoardModal from './components/CreateBoardModal';
 import Toast from './components/Toast';
@@ -29,7 +31,9 @@ export default function App() {
   const [isRecoveryMode, setIsRecoveryMode] = useState(false);
 
   const [boards, setBoards] = useState([]);
+  const [boardStats, setBoardStats] = useState({});
   const [activeBoardId, setActiveBoardId] = useState(null);
+  const [currentView, setCurrentView] = useState('dashboard'); // 'dashboard' | 'board' | 'access'
   const [boardsLoading, setBoardsLoading] = useState(false);
 
   const [columns, setColumns] = useState([]);
@@ -83,7 +87,9 @@ export default function App() {
         if (event === 'PASSWORD_RECOVERY') setIsRecoveryMode(true);
         if (event === 'SIGNED_OUT') {
           setBoards([]);
+          setBoardStats({});
           setActiveBoardId(null);
+          setCurrentView('dashboard');
           setColumns([]);
           setTasks([]);
           setIsRecoveryMode(false);
@@ -98,7 +104,6 @@ export default function App() {
 
   const user = session?.user || null;
 
-  // Fetch boards accessible via RLS (owner_id or board_members)
   const fetchBoards = useCallback(async () => {
     if (!supabase || !user) return;
     setBoardsLoading(true);
@@ -110,9 +115,50 @@ export default function App() {
       if (error) throw error;
       const list = (data || []).map(mapBoardFromDb);
       setBoards(list);
-      setActiveBoardId((prev) =>
-        prev && list.some((b) => b.id === prev) ? prev : list[0]?.id || null
-      );
+
+      if (list.length > 0) {
+        const boardIds = list.map((b) => b.id);
+        const [membersRes, tasksRes, colsRes] = await Promise.all([
+          supabase
+            .from('board_members')
+            .select('board_id, user_id, role')
+            .in('board_id', boardIds),
+          supabase
+            .from('tasks')
+            .select('board_id, column_id')
+            .in('board_id', boardIds),
+          supabase
+            .from('board_columns')
+            .select('id, board_id, title')
+            .in('board_id', boardIds),
+        ]);
+
+        const doneColIds = new Set(
+          (colsRes.data || [])
+            .filter((c) => /done|complete/i.test(c.title || ''))
+            .map((c) => c.id)
+        );
+
+        const nextStats = {};
+        for (const b of list) {
+          const bMembers = (membersRes.data || []).filter((m) => m.board_id === b.id);
+          const bTasks = (tasksRes.data || []).filter((t) => t.board_id === b.id);
+          const myMember = bMembers.find((m) => m.user_id === user.id);
+          const initials = bMembers.map((m) =>
+            m.user_id === user.id
+              ? (user.email || 'U').slice(0, 2).toUpperCase()
+              : m.user_id.slice(0, 2).toUpperCase()
+          );
+          nextStats[b.id] = {
+            memberCount: Math.max(1, bMembers.length),
+            memberInitials: initials.length > 0 ? initials : [(user.email || 'U').slice(0, 2).toUpperCase()],
+            userRole: myMember?.role || (b.ownerId === user.id ? 'owner' : 'member'),
+            totalTasks: bTasks.length,
+            doneTasks: bTasks.filter((t) => doneColIds.has(t.column_id)).length,
+          };
+        }
+        setBoardStats(nextStats);
+      }
     } catch (err) {
       showToast(err?.message || 'Failed to load boards');
     } finally {
@@ -126,7 +172,6 @@ export default function App() {
     }
   }, [user, isRecoveryMode, fetchBoards]);
 
-  // Fetch active board columns, tasks, and comment counts
   const fetchBoardData = useCallback(async () => {
     if (!supabase || !user || !activeBoardId) {
       setColumns([]);
@@ -154,13 +199,11 @@ export default function App() {
       const taskRows = tasksRes.data || [];
       let countMap = {};
       if (taskRows.length > 0) {
-        const { data: commentsData, error: commentsErr } = await supabase
+        const { data: commentsData } = await supabase
           .from('task_comments')
           .select('task_id')
           .eq('board_id', activeBoardId);
-        if (commentsErr) {
-          showToast(commentsErr.message);
-        } else if (commentsData) {
+        if (commentsData) {
           for (const c of commentsData) {
             countMap[c.task_id] = (countMap[c.task_id] || 0) + 1;
           }
@@ -177,22 +220,44 @@ export default function App() {
   }, [user, activeBoardId, showToast]);
 
   const handleSelectBoard = useCallback((nextBoardId) => {
-    setActiveBoardId((prev) => {
-      if (nextBoardId === prev) return prev;
-      setTaskModalState(null);
-      setColumns([]);
-      setTasks([]);
-      return nextBoardId;
-    });
+    setTaskModalState(null);
+    setColumns([]);
+    setTasks([]);
+    setActiveBoardId(nextBoardId);
+    setCurrentView(nextBoardId ? 'board' : 'dashboard');
   }, []);
 
+  const handleBackToDashboard = useCallback(() => {
+    setTaskModalState(null);
+    setCurrentView('dashboard');
+    fetchBoards();
+  }, [fetchBoards]);
+
+  const handleToggleStar = useCallback(
+    async (boardId, nextStarred) => {
+      setBoards((prev) =>
+        prev.map((b) => (b.id === boardId ? { ...b, isStarred: nextStarred } : b))
+      );
+      const { error } = await supabase
+        .from('boards')
+        .update({ is_starred: nextStarred })
+        .eq('id', boardId);
+      if (error) {
+        // Fallback silently if is_starred column isn't added yet, but notify user
+        showToast(error.message);
+      }
+    },
+    [showToast]
+  );
+
   useEffect(() => {
-    if (user && !isRecoveryMode && activeBoardId) {
+    if (user && !isRecoveryMode && activeBoardId && currentView === 'board') {
       fetchBoardData();
     }
-  }, [user, isRecoveryMode, activeBoardId, fetchBoardData]);
+  }, [user, isRecoveryMode, activeBoardId, currentView, fetchBoardData]);
 
-  // Missing env vars guard
+  // --- Conditional early returns (all hooks strictly above) ---
+
   if (!isSupabaseConfigured) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
@@ -203,9 +268,6 @@ export default function App() {
           <h1 className="text-lg font-semibold text-slate-900">
             Supabase Configuration Missing
           </h1>
-          <p className="text-sm text-slate-600 mt-2">
-            Please configure these environment variables:
-          </p>
           <ul className="mt-4 space-y-1 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg p-3 text-rose-700">
             {missingEnvVars.map((name) => (
               <li key={name}>{name}</li>
@@ -223,7 +285,6 @@ export default function App() {
           <div className="h-6 w-32 bg-slate-200 rounded mx-auto" />
           <div className="h-10 w-full bg-slate-100 rounded-lg" />
           <div className="h-10 w-full bg-slate-100 rounded-lg" />
-          <div className="h-10 w-full bg-indigo-100 rounded-lg" />
         </div>
       </div>
     );
@@ -241,8 +302,8 @@ export default function App() {
   }
 
   const activeBoard = boards.find((b) => b.id === activeBoardId) || null;
+  const userProfile = getUserProfile(user);
 
-  // Create Board (owner_id triggers on_board_created -> board_members)
   const handleCreateBoard = async ({ title, description }) => {
     const { data, error } = await supabase
       .from('boards')
@@ -259,11 +320,21 @@ export default function App() {
     }
     const created = mapBoardFromDb(data);
     setBoards((prev) => [...prev, created]);
+    setBoardStats((prev) => ({
+      ...prev,
+      [created.id]: {
+        memberCount: 1,
+        memberInitials: [userProfile.initials],
+        userRole: 'owner',
+        totalTasks: 0,
+        doneTasks: 0,
+      },
+    }));
     setActiveBoardId(created.id);
+    setCurrentView('board');
     showToast(`Board "${created.title}" created`);
   };
 
-  // Column mutations (exact columns: id, board_id, title, position, created_at)
   const handleAddColumn = async (title) => {
     if (!activeBoardId) return;
     const { data, error } = await supabase
@@ -320,7 +391,6 @@ export default function App() {
     showToast('Column deleted');
   };
 
-  // Task mutations (exact columns via mapTaskToDb)
   const ensureColumnId = async (preferredId) => {
     if (preferredId) return preferredId;
     if (columns.length > 0) return columns[0].id;
@@ -440,7 +510,7 @@ export default function App() {
         error: err,
       });
       showToast(
-        `${err?.code ? `[${err.code}] ` : ''}${err?.message || 'Failed to save task'} (col: ${resolvedColumnId || 'none'})`
+        `${err?.code ? `[${err.code}] ` : ''}${err?.message || 'Failed to save task'}`
       );
     }
   };
@@ -464,90 +534,98 @@ export default function App() {
   return (
     <ErrorBoundary>
       <div className="min-h-screen">
-      <Navbar
-        user={getUserProfile(user)}
-        boards={boards}
-        activeBoardId={activeBoardId}
-        onSelectBoard={handleSelectBoard}
-        onOpenCreateBoard={() => setShowCreateBoard(true)}
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
-        onLogout={() => supabase.auth.signOut()}
-      />
-
-      {boardsLoading ? (
-        <main className="max-w-lg mx-auto px-4 py-16">
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 space-y-3 animate-pulse">
-            <div className="h-6 w-40 bg-slate-200 rounded mx-auto" />
-            <div className="h-4 w-64 bg-slate-100 rounded mx-auto" />
-            <div className="h-10 w-36 bg-indigo-100 rounded-lg mx-auto mt-4" />
-          </div>
-        </main>
-      ) : boards.length === 0 ? (
-        <main className="max-w-lg mx-auto px-4 py-16">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
-              <LayoutGrid className="w-6 h-6" />
-            </div>
-            <h1 className="text-xl font-semibold text-slate-900">
-              Create your first board
-            </h1>
-            <p className="text-sm text-slate-500 mt-2 mb-6">
-              You have no boards yet. Create a board to start organizing columns,
-              tasks, deadlines, and comments.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowCreateBoard(true)}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Create board
-            </button>
-          </div>
-        </main>
-      ) : (
-        <KanbanBoard
-          board={activeBoard}
-          columns={columns}
-          tasks={tasks}
-          loading={dataLoading}
-          onMoveTask={handleMoveTask}
-          onOpenAddTask={(colId) =>
-            setTaskModalState({ mode: 'add', columnId: colId })
-          }
-          onQuickAddTask={handleQuickAddTask}
-          onOpenEditTask={(task) => setTaskModalState({ mode: 'edit', task })}
-          onAddColumn={handleAddColumn}
-          onRenameColumn={handleRenameColumn}
-          onChangeColumnColor={handleChangeColumnColor}
-          onDeleteColumn={handleDeleteColumn}
+        <Navbar
+          user={userProfile}
+          boards={boards}
+          activeBoardId={currentView === 'dashboard' ? '' : activeBoardId}
+          onSelectBoard={handleSelectBoard}
+          onOpenCreateBoard={() => setShowCreateBoard(true)}
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+          onLogout={() => supabase.auth.signOut()}
         />
-      )}
 
-      {showCreateBoard && (
-        <CreateBoardModal
-          onClose={() => setShowCreateBoard(false)}
-          onCreate={handleCreateBoard}
-        />
-      )}
+        {currentView === 'dashboard' || !activeBoard ? (
+          boardsLoading ? (
+            <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+              <div className="h-8 w-48 bg-slate-200 rounded-lg animate-pulse mb-6" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="h-48 rounded-xl bg-white border border-slate-200 p-5 animate-pulse"
+                  />
+                ))}
+              </div>
+            </main>
+          ) : (
+            <BoardsDashboard
+              boards={boards}
+              boardStats={boardStats}
+              currentUser={userProfile}
+              onSelectBoard={handleSelectBoard}
+              onOpenCreateBoard={() => setShowCreateBoard(true)}
+              onToggleStar={handleToggleStar}
+            />
+          )
+        ) : currentView === 'access' ? (
+          <MembersAccessPage
+            board={activeBoard}
+            currentUser={userProfile}
+            onBack={() => setCurrentView('board')}
+            onMembersChanged={(bId, count) =>
+              setBoardStats((prev) => ({
+                ...prev,
+                [bId]: { ...(prev[bId] || {}), memberCount: count },
+              }))
+            }
+          />
+        ) : (
+          <KanbanBoard
+            board={activeBoard}
+            columns={columns}
+            tasks={tasks}
+            memberCount={boardStats[activeBoard.id]?.memberCount || 1}
+            loading={dataLoading}
+            onBackToDashboard={handleBackToDashboard}
+            onOpenAccessPage={() => setCurrentView('access')}
+            onToggleStar={handleToggleStar}
+            onMoveTask={handleMoveTask}
+            onOpenAddTask={(colId) =>
+              setTaskModalState({ mode: 'add', columnId: colId })
+            }
+            onQuickAddTask={handleQuickAddTask}
+            onOpenEditTask={(task) => setTaskModalState({ mode: 'edit', task })}
+            onAddColumn={handleAddColumn}
+            onRenameColumn={handleRenameColumn}
+            onChangeColumnColor={handleChangeColumnColor}
+            onDeleteColumn={handleDeleteColumn}
+          />
+        )}
 
-      {taskModalState && (
-        <TaskModal
-          task={taskModalState.mode === 'edit' ? taskModalState.task : null}
-          boardId={activeBoardId}
-          defaultColumnId={taskModalState.columnId}
-          columns={columns}
-          currentUserId={user.id}
-          currentUserEmail={user.email}
-          onClose={() => setTaskModalState(null)}
-          onSave={handleSaveTask}
-          onDelete={handleDeleteTask}
-          onCommentCountChange={handleCommentCountChange}
-        />
-      )}
+        {showCreateBoard && (
+          <CreateBoardModal
+            onClose={() => setShowCreateBoard(false)}
+            onCreate={handleCreateBoard}
+          />
+        )}
 
-      <Toast toast={toast} onDismiss={() => setToast(null)} />
+        {taskModalState && (
+          <TaskModal
+            task={taskModalState.mode === 'edit' ? taskModalState.task : null}
+            boardId={activeBoardId}
+            defaultColumnId={taskModalState.columnId}
+            columns={columns}
+            currentUserId={user.id}
+            currentUserEmail={user.email}
+            onClose={() => setTaskModalState(null)}
+            onSave={handleSaveTask}
+            onDelete={handleDeleteTask}
+            onCommentCountChange={handleCommentCountChange}
+          />
+        )}
+
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
       </div>
     </ErrorBoundary>
   );

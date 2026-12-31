@@ -8,39 +8,33 @@ import {
   Search,
   Star,
 } from 'lucide-react';
-import { BOARD_ROLES } from '../data/mockData';
+import { BOARD_ACCENTS } from '../lib/constants';
+
+const ROLE_BADGES = {
+  owner: 'bg-violet-50 text-violet-700 border-violet-200',
+  admin: 'bg-violet-50 text-violet-700 border-violet-200',
+  editor: 'bg-blue-50 text-blue-700 border-blue-200',
+  viewer: 'bg-slate-100 text-slate-600 border-slate-200',
+  member: 'bg-blue-50 text-blue-700 border-blue-200',
+};
 
 function BoardCard({
   board,
-  boardTasks,
-  members,
-  currentUser,
+  index,
+  stats,
+  currentUserId,
   onSelectBoard,
   onToggleStar,
 }) {
-  const getMember = (id) => members.find((m) => m.id === id);
-  const owner = getMember(board.ownerId);
-  const isSharedWithMe = board.ownerId !== currentUser.id;
-  const userEntry = (board.accessList || []).find(
-    (e) => e.email.toLowerCase() === currentUser.email.toLowerCase()
-  );
-  const roleMeta = userEntry
-    ? BOARD_ROLES.find((r) => r.id === userEntry.role)
-    : null;
-
-  const activeEmails = (board.accessList || [])
-    .filter((e) => e.status === 'active')
-    .map((e) => e.email.toLowerCase());
-  const boardMembers = members.filter((m) =>
-    activeEmails.includes(m.email.toLowerCase())
-  );
-  const visibleMembers = boardMembers.slice(0, 4);
-  const extraCount = Math.max(0, (board.accessList || []).length - visibleMembers.length);
-
-  const totalCount = boardTasks.length;
-  const completedCount = boardTasks.filter((t) => t.status === 'completed').length;
+  const isOwner = board.ownerId === currentUserId;
+  const memberCount = stats.memberCount || 1;
+  const isShared = memberCount > 1;
+  const totalCount = stats.totalTasks || 0;
+  const doneCount = stats.doneTasks || 0;
   const progress =
-    totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+    totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+  const accent = BOARD_ACCENTS[index % BOARD_ACCENTS.length];
+  const roleLabel = (stats.userRole || (isOwner ? 'owner' : 'member'));
 
   return (
     <div
@@ -55,7 +49,7 @@ function BoardCard({
       }}
       className="group text-left bg-white rounded-xl border border-slate-200 hover:border-slate-300 shadow-xs hover:shadow-md transition-all overflow-hidden flex flex-col cursor-pointer"
     >
-      <div className={`h-2 w-full bg-gradient-to-r ${board.accent}`} />
+      <div className={`h-2 w-full bg-gradient-to-r ${accent}`} />
 
       <div className="p-5 flex-1 flex flex-col">
         <div className="flex items-start justify-between gap-2">
@@ -67,38 +61,36 @@ function BoardCard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onToggleStar(board.id);
+                onToggleStar(board.id, !board.isStarred);
               }}
-              title={board.starred ? 'Unstar board' : 'Star board'}
+              title={board.isStarred ? 'Unstar board' : 'Star board'}
               className={`p-1 rounded-md transition-colors cursor-pointer ${
-                board.starred
+                board.isStarred
                   ? 'text-amber-400 hover:text-amber-500'
                   : 'text-slate-300 hover:text-amber-400 opacity-0 group-hover:opacity-100'
               }`}
             >
               <Star
                 className="w-4 h-4"
-                fill={board.starred ? 'currentColor' : 'none'}
+                fill={board.isStarred ? 'currentColor' : 'none'}
               />
             </button>
             <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-500 transition-colors" />
           </div>
         </div>
 
-        {/* Shared by badge */}
-        {isSharedWithMe && owner && (
+        {!isOwner && (
           <div className="mt-1.5 flex items-center flex-wrap gap-2">
             <span className="text-xs text-slate-500">
-              Shared by{' '}
-              <span className="font-medium text-slate-700">{owner.name}</span>
+              Shared board
             </span>
-            {roleMeta && (
-              <span
-                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${roleMeta.badgeClass}`}
-              >
-                {roleMeta.label}
-              </span>
-            )}
+            <span
+              className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded border ${
+                ROLE_BADGES[roleLabel] || ROLE_BADGES.member
+              }`}
+            >
+              {roleLabel}
+            </span>
           </div>
         )}
 
@@ -113,7 +105,7 @@ function BoardCard({
           <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 mb-1.5">
             <span>Progress</span>
             <span>
-              {completedCount}/{totalCount} done ({progress}%)
+              {doneCount}/{totalCount} done ({progress}%)
             </span>
           </div>
           <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
@@ -132,36 +124,36 @@ function BoardCard({
             </span>
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${
-                board.isPrivate
-                  ? 'bg-slate-100 text-slate-600'
-                  : 'bg-indigo-50 text-indigo-700'
+                isShared
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'bg-slate-100 text-slate-600'
               }`}
             >
-              {board.isPrivate ? (
+              {isShared ? (
                 <>
-                  <Lock className="w-3 h-3" /> Private
+                  <Users className="w-3 h-3" /> Shared
                 </>
               ) : (
                 <>
-                  <Users className="w-3 h-3" /> Shared
+                  <Lock className="w-3 h-3" /> Private
                 </>
               )}
             </span>
           </div>
 
+          {/* Member initials stack */}
           <div className="flex items-center -space-x-2">
-            {visibleMembers.map((m) => (
+            {(stats.memberInitials || ['U']).slice(0, 4).map((init, i) => (
               <div
-                key={m.id}
-                title={m.name}
-                className={`w-7 h-7 rounded-full ${m.color} text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white`}
+                key={`${board.id}-m-${i}`}
+                className="w-7 h-7 rounded-full bg-indigo-600 text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white"
               >
-                {m.initials}
+                {init}
               </div>
             ))}
-            {extraCount > 0 && (
-              <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold flex items-center justify-center ring-2 ring-white">
-                +{extraCount}
+            {memberCount > 4 && (
+              <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold flex items-center justify-center ring-2 ring-white">
+                +{memberCount - 4}
               </div>
             )}
           </div>
@@ -173,32 +165,24 @@ function BoardCard({
 
 export default function BoardsDashboard({
   boards,
-  tasks,
-  members,
+  boardStats,
   currentUser,
   onSelectBoard,
   onOpenCreateBoard,
   onToggleStar,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState('all'); // 'my' | 'shared' | 'all'
-
-  const userEmail = currentUser.email.toLowerCase();
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'my' | 'shared'
 
   const myBoards = boards.filter((b) => b.ownerId === currentUser.id);
-  const sharedBoards = boards.filter(
-    (b) =>
-      b.ownerId !== currentUser.id &&
-      (b.accessList || []).some((e) => e.email.toLowerCase() === userEmail)
-  );
-  const accessibleBoards = [...myBoards, ...sharedBoards];
+  const sharedBoards = boards.filter((b) => b.ownerId !== currentUser.id);
 
   const baseBoards =
     activeTab === 'my'
       ? myBoards
       : activeTab === 'shared'
       ? sharedBoards
-      : accessibleBoards;
+      : boards;
 
   const q = searchQuery.trim().toLowerCase();
   const filteredBoards = q
@@ -209,7 +193,38 @@ export default function BoardsDashboard({
       )
     : baseBoards;
 
-  const starredBoards = filteredBoards.filter((b) => b.starred);
+  const starredBoards = filteredBoards.filter((b) => b.isStarred);
+
+  if (boards.length === 0) {
+    return (
+      <main className="max-w-lg mx-auto px-4 py-16">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-10 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+            <Plus className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-semibold text-slate-900">
+            Project Boards
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Signed in as{' '}
+            <span className="font-medium text-slate-700">{currentUser.email}</span>
+          </p>
+          <p className="text-sm text-slate-500 mt-3 mb-6">
+            You have no boards yet. Create your first board to start organizing
+            columns, tasks, deadlines, and comments.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenCreateBoard}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Create New Board
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -220,7 +235,8 @@ export default function BoardsDashboard({
             Project Boards
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Signed in as <span className="font-medium text-slate-700">{currentUser.email}</span>
+            Signed in as{' '}
+            <span className="font-medium text-slate-700">{currentUser.email}</span>
           </p>
         </div>
 
@@ -238,7 +254,7 @@ export default function BoardsDashboard({
           <button
             type="button"
             onClick={onOpenCreateBoard}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-medium rounded-lg shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Create New Board
@@ -246,12 +262,12 @@ export default function BoardsDashboard({
         </div>
       </div>
 
-      {/* Tabs: All Boards / My Boards / Shared with Me */}
+      {/* Tabs */}
       <div className="flex items-center gap-2 mb-7 border-b border-slate-200 overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveTab('all')}
-          className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+          className={`px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'all'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -259,14 +275,14 @@ export default function BoardsDashboard({
         >
           All Boards{' '}
           <span className="ml-1 text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-            {accessibleBoards.length}
+            {boards.length}
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('my')}
-          className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+          className={`px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'my'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -281,7 +297,7 @@ export default function BoardsDashboard({
         <button
           type="button"
           onClick={() => setActiveTab('shared')}
-          className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+          className={`px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap cursor-pointer ${
             activeTab === 'shared'
               ? 'border-indigo-600 text-indigo-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -304,13 +320,13 @@ export default function BoardsDashboard({
             </h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {starredBoards.map((board) => (
+            {starredBoards.map((board, idx) => (
               <BoardCard
                 key={board.id}
                 board={board}
-                boardTasks={tasks.filter((t) => t.boardId === board.id)}
-                members={members}
-                currentUser={currentUser}
+                index={idx}
+                stats={boardStats[board.id] || {}}
+                currentUserId={currentUser.id}
                 onSelectBoard={onSelectBoard}
                 onToggleStar={onToggleStar}
               />
@@ -319,7 +335,7 @@ export default function BoardsDashboard({
         </section>
       )}
 
-      {/* Main Boards Grid */}
+      {/* All Accessible Boards */}
       <section>
         <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">
           {activeTab === 'my'
@@ -329,13 +345,13 @@ export default function BoardsDashboard({
             : 'All Accessible Boards'}
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredBoards.map((board) => (
+          {filteredBoards.map((board, idx) => (
             <BoardCard
               key={board.id}
               board={board}
-              boardTasks={tasks.filter((t) => t.boardId === board.id)}
-              members={members}
-              currentUser={currentUser}
+              index={idx}
+              stats={boardStats[board.id] || {}}
+              currentUserId={currentUser.id}
               onSelectBoard={onSelectBoard}
               onToggleStar={onToggleStar}
             />
@@ -358,7 +374,7 @@ export default function BoardsDashboard({
         {filteredBoards.length === 0 && (
           <div className="mt-4 bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
             {activeTab === 'shared'
-              ? 'No boards are currently shared with this email.'
+              ? 'No boards are currently shared with your account.'
               : `No boards match "${searchQuery}".`}
           </div>
         )}

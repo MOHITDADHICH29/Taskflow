@@ -22,6 +22,9 @@ import {
   Link2,
   CalendarPlus,
   MessageSquare,
+  ArrowLeft,
+  Star,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   COLUMN_COLOR_OPTIONS,
@@ -263,7 +266,11 @@ export default function KanbanBoard({
   board,
   columns,
   tasks,
+  memberCount = 1,
   loading,
+  onBackToDashboard,
+  onOpenAccessPage,
+  onToggleStar,
   onMoveTask,
   onOpenAddTask,
   onQuickAddTask,
@@ -351,25 +358,72 @@ export default function KanbanBoard({
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 flex flex-col">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            {board?.title || 'My Workspace'}
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            {board?.description ? `${board.description} · ` : ''}
-            {columns.length} {columns.length === 1 ? 'column' : 'columns'} ·{' '}
-            {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
-          </p>
+        <div className="space-y-1">
+          {onBackToDashboard && (
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to Dashboard
+            </button>
+          )}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              {board?.title || 'My Workspace'}
+            </h1>
+            {board && onToggleStar && (
+              <button
+                type="button"
+                onClick={() => onToggleStar(board.id, !board.isStarred)}
+                title={board.isStarred ? 'Unstar board' : 'Star board'}
+                className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                  board.isStarred
+                    ? 'text-amber-400 hover:text-amber-500'
+                    : 'text-slate-300 hover:text-amber-400'
+                }`}
+              >
+                <Star
+                  className="w-5 h-5"
+                  fill={board.isStarred ? 'currentColor' : 'none'}
+                />
+              </button>
+            )}
+            <span className="text-xs font-medium text-slate-500 bg-white/80 border border-slate-200 px-2.5 py-0.5 rounded-full">
+              {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
+            </span>
+          </div>
+          {board?.description && (
+            <p className="text-sm text-slate-500">{board.description}</p>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => onOpenAddTask(columns[0]?.id)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs transition-colors cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Create task
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {memberCount > 0 && (
+            <span className="text-xs font-medium text-slate-500 bg-white border border-slate-200 px-2.5 py-1.5 rounded-lg">
+              {memberCount} {memberCount === 1 ? 'member' : 'members'}
+            </span>
+          )}
+          {onOpenAccessPage && (
+            <button
+              type="button"
+              onClick={onOpenAccessPage}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-xs cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4 text-indigo-600" />
+              Manage Access
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onOpenAddTask(columns[0]?.id)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Create task
+          </button>
+        </div>
       </div>
 
       {/* Empty State when no columns or tasks exist */}

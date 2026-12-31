@@ -24,6 +24,7 @@ export function mapBoardFromDb(row) {
     title: row.title,
     description: row.description || '',
     ownerId: row.owner_id,
+    isStarred: Boolean(row.is_starred),
     createdAt: row.created_at,
   };
 }
