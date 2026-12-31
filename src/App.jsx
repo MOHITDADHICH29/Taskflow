@@ -21,6 +21,7 @@ import KanbanBoard from './components/KanbanBoard';
 import TaskModal from './components/TaskModal';
 import CreateBoardModal from './components/CreateBoardModal';
 import Toast from './components/Toast';
+import ErrorBoundary from './components/ErrorBoundary';
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -175,6 +176,16 @@ export default function App() {
     }
   }, [user, activeBoardId, showToast]);
 
+  const handleSelectBoard = useCallback((nextBoardId) => {
+    setActiveBoardId((prev) => {
+      if (nextBoardId === prev) return prev;
+      setTaskModalState(null);
+      setColumns([]);
+      setTasks([]);
+      return nextBoardId;
+    });
+  }, []);
+
   useEffect(() => {
     if (user && !isRecoveryMode && activeBoardId) {
       fetchBoardData();
@@ -228,14 +239,6 @@ export default function App() {
       />
     );
   }
-
-  const handleSelectBoard = useCallback((nextBoardId) => {
-    if (nextBoardId === activeBoardId) return;
-    setTaskModalState(null);
-    setColumns([]);
-    setTasks([]);
-    setActiveBoardId(nextBoardId);
-  }, [activeBoardId]);
 
   const activeBoard = boards.find((b) => b.id === activeBoardId) || null;
 
@@ -459,7 +462,8 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen">
+    <ErrorBoundary>
+      <div className="min-h-screen">
       <Navbar
         user={getUserProfile(user)}
         boards={boards}
@@ -544,6 +548,7 @@ export default function App() {
       )}
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
-    </div>
+      </div>
+    </ErrorBoundary>
   );
 }
