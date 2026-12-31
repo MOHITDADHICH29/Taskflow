@@ -5,15 +5,18 @@ import {
   AlignLeft,
   CheckSquare,
   MessageSquare,
+  Link2,
+  CalendarPlus,
 } from 'lucide-react';
 import {
   LABELS,
   PRIORITIES,
+  buildGoogleCalendarUrl,
   formatShortDate,
   getDueStatus,
-} from '../data/mockData';
+} from '../lib/constants';
 
-export function TaskCardContent({ task, assignees = [], isDragging = false }) {
+export function TaskCardContent({ task, isDragging = false }) {
   const priority = PRIORITIES.find((p) => p.id === task.priority);
   const taskLabels = (task.labels || [])
     .map((id) => LABELS.find((l) => l.id === id))
@@ -23,8 +26,8 @@ export function TaskCardContent({ task, assignees = [], isDragging = false }) {
   const doneCount = checklist.filter((i) => i.done).length;
   const commentsCount = (task.comments || []).length;
   const hasDescription = Boolean(task.description && task.description.trim());
+  const dueStatus = getDueStatus(task.dueDate, task.isCompleted);
 
-  const dueStatus = getDueStatus(task.dueDate, task.status === 'completed');
   const dueBadgeClass =
     dueStatus === 'overdue'
       ? 'bg-rose-50 text-rose-700 border border-rose-200'
@@ -40,11 +43,9 @@ export function TaskCardContent({ task, assignees = [], isDragging = false }) {
           : 'shadow-xs hover:shadow-md hover:border-slate-300'
       }`}
     >
-      {/* Optional Cover Strip */}
       {task.coverColor && <div className={`h-1.5 w-full ${task.coverColor}`} />}
 
       <div className="p-3.5">
-        {/* Priority & Label Pills */}
         {(priority || taskLabels.length > 0) && (
           <div className="flex flex-wrap items-center gap-1.5 mb-2">
             {priority && (
@@ -63,32 +64,18 @@ export function TaskCardContent({ task, assignees = [], isDragging = false }) {
                 {lbl.label}
               </span>
             ))}
-            {taskLabels.length > 2 && (
-              <span className="text-[10px] font-medium text-slate-400">
-                +{taskLabels.length - 2}
-              </span>
-            )}
           </div>
         )}
 
-        {/* Title */}
         <h4 className="text-sm font-medium text-slate-800 leading-snug">
           {task.title}
         </h4>
 
-        {/* Metadata footer */}
         <div className="mt-3 flex items-center justify-between gap-2">
           <div className="flex items-center flex-wrap gap-2 text-[11px] text-slate-500">
             {task.dueDate && (
               <span
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-medium ${dueBadgeClass}`}
-                title={
-                  dueStatus === 'overdue'
-                    ? 'Overdue'
-                    : dueStatus === 'due_soon'
-                    ? 'Due soon'
-                    : 'Due date'
-                }
               >
                 <Calendar className="w-3 h-3" />
                 {formatShortDate(task.dueDate)}
@@ -116,35 +103,37 @@ export function TaskCardContent({ task, assignees = [], isDragging = false }) {
             )}
 
             {commentsCount > 0 && (
-              <span
-                title="Comments"
-                className="inline-flex items-center gap-1 text-slate-500"
-              >
+              <span className="inline-flex items-center gap-1 text-slate-500">
                 <MessageSquare className="w-3 h-3" />
                 {commentsCount}
               </span>
             )}
+
+            {task.submissionUrl && (
+              <a
+                href={task.submissionUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                title="Open submission link"
+                className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-medium"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
 
-          {assignees.length > 0 && (
-            <div
-              className="flex items-center -space-x-1.5 shrink-0"
-              title={assignees.map((a) => a.name).join(', ')}
+          {task.dueDate && !isDragging && (
+            <a
+              href={buildGoogleCalendarUrl(task)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title="Add to Google Calendar"
+              className="p-1 text-slate-400 hover:text-indigo-600 rounded transition-colors shrink-0"
             >
-              {assignees.slice(0, 3).map((a) => (
-                <span
-                  key={a.id}
-                  className={`w-6 h-6 rounded-full ${a.color} text-white text-[10px] font-semibold flex items-center justify-center ring-2 ring-white`}
-                >
-                  {a.initials}
-                </span>
-              ))}
-              {assignees.length > 3 && (
-                <span className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-[10px] font-semibold flex items-center justify-center ring-2 ring-white">
-                  +{assignees.length - 3}
-                </span>
-              )}
-            </div>
+              <CalendarPlus className="w-3.5 h-3.5" />
+            </a>
           )}
         </div>
       </div>
@@ -152,7 +141,7 @@ export function TaskCardContent({ task, assignees = [], isDragging = false }) {
   );
 }
 
-export default function TaskCard({ task, assignees, onClick }) {
+export default function TaskCard({ task, onClick }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
       id: task.id,
@@ -174,7 +163,7 @@ export default function TaskCard({ task, assignees, onClick }) {
         isDragging ? 'opacity-30' : ''
       }`}
     >
-      <TaskCardContent task={task} assignees={assignees} />
+      <TaskCardContent task={task} />
     </div>
   );
 }

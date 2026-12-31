@@ -1,6 +1,6 @@
-import { LayoutGrid, LogOut } from 'lucide-react';
+import { LayoutGrid, LogOut, Moon, Sun } from 'lucide-react';
 
-export default function Navbar({ user, onLogout, onLogoClick }) {
+export default function Navbar({ user, darkMode, onToggleDarkMode, onLogout, onLogoClick }) {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -17,10 +17,24 @@ export default function Navbar({ user, onLogout, onLogoClick }) {
           </span>
         </button>
 
-        <div className="flex items-center gap-2.5 sm:gap-4">
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={darkMode ? 'Light mode' : 'Dark mode'}
+          >
+            {darkMode ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4" />
+            )}
+          </button>
+
           <div className="flex items-center gap-2.5">
             <div
-              className={`w-8 h-8 rounded-full ${user.color} text-white text-xs font-semibold flex items-center justify-center shrink-0`}
+              className="w-8 h-8 rounded-full bg-indigo-600 text-white text-xs font-semibold flex items-center justify-center shrink-0"
               title={user.name}
             >
               {user.initials}

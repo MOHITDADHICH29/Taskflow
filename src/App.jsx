@@ -1,412 +1,397 @@
-import { useState, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import {
-  BOARD_ACCENTS,
-  INITIAL_BOARDS,
-  INITIAL_MEMBERS,
-  INITIAL_TASKS,
-  createDefaultColumns,
-  formatTodayShort,
-} from './data/mockData';
+  isSupabaseConfigured,
+  missingEnvVars,
+  supabase,
+} from './lib/supabase';
+import { getUserProfile } from './lib/constants';
 import AuthPage from './components/AuthPage';
 import Navbar from './components/Navbar';
-import BoardsDashboard from './components/BoardsDashboard';
-import CreateBoardModal from './components/CreateBoardModal';
-import EditBoardModal from './components/EditBoardModal';
 import KanbanBoard from './components/KanbanBoard';
-import MembersAccessPage from './components/MembersAccessPage';
 import TaskModal from './components/TaskModal';
 import Toast from './components/Toast';
 
-export default function App() {
-  const [user, setUser] = useState(null);
-  const [members, setMembers] = useState(INITIAL_MEMBERS);
-  const [boards, setBoards] = useState(INITIAL_BOARDS);
-  const [tasks, setTasks] = useState(INITIAL_TASKS);
-  const [activeBoardId, setActiveBoardId] = useState(null);
-  const [currentView, setCurrentView] = useState('dashboard'); // 'dashboard' | 'board' | 'access'
+function mapTaskFromDb(row) {
+  return {
+    id: row.id,
+    columnId: row.column_id,
+    title: row.title,
+    description: row.description || '',
+    dueDate: row.due_date || '',
+    priority: row.priority || 'medium',
+    labels: row.labels || [],
+    coverColor: row.cover_color || '',
+    submissionUrl: row.submission_url || '',
+    checklist: row.checklist || [],
+    comments: row.comments || [],
+  };
+}
 
-  // Modals
-  const [showCreateBoard, setShowCreateBoard] = useState(false);
-  const [showEditBoard, setShowEditBoard] = useState(false);
+export default function App() {
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isRecoveryMode, setIsRecoveryMode] = useState(false);
+
+  const [columns, setColumns] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [dataLoading, setDataLoading] = useState(false);
   const [taskModalState, setTaskModalState] = useState(null);
 
-  // Toast
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem('taskflow-dark-mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
 
-  const showToast = (message) => {
+  const showToast = useCallback((message) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ id: Date.now(), message });
-    toastTimerRef.current = setTimeout(() => setToast(null), 2600);
-  };
+    toastTimerRef.current = setTimeout(() => setToast(null), 2800);
+  }, []);
 
-  const activeBoard = boards.find((b) => b.id === activeBoardId) || null;
-  const activeBoardTasks = activeBoard
-    ? tasks.filter((t) => t.boardId === activeBoard.id)
-    : [];
-
-  // Derive active board members strictly from live accessList (active entries)
-  const activeBoardMembers = activeBoard
-    ? (activeBoard.accessList || [])
-        .filter((e) => e.status === 'active')
-        .map((e) =>
-          members.find((m) => m.email.toLowerCase() === e.email.toLowerCase())
-        )
-        .filter(Boolean)
-    : [];
-
-  const openBoard = (boardId) => {
-    setActiveBoardId(boardId);
-    setCurrentView('board');
-  };
-
-  const goToDashboard = () => {
-    setActiveBoardId(null);
-    setCurrentView('dashboard');
-  };
-
-  // Board handlers
-  const handleCreateBoard = ({ title, description }) => {
-    const newBoard = {
-      id: `b-${Date.now()}`,
-      title,
-      description,
-      ownerId: user.id,
-      isPrivate: true,
-      starred: false,
-      theme: 'slate',
-      accent: BOARD_ACCENTS[boards.length % BOARD_ACCENTS.length],
-      columns: createDefaultColumns(),
-      accessList: [
-        {
-          email: user.email,
-          role: 'admin',
-          status: 'active',
-          addedAt: formatTodayShort(),
-        },
-      ],
-    };
-    setBoards((prev) => [newBoard, ...prev]);
-    setActiveBoardId(newBoard.id);
-    setCurrentView('board');
-    showToast(`Board "${title}" created`);
-  };
-
-  const handleUpdateBoard = (updates) => {
-    if (!activeBoard) return;
-    setBoards((prev) =>
-      prev.map((b) => (b.id === activeBoard.id ? { ...b, ...updates } : b))
-    );
-    showToast('Board settings updated');
-  };
-
-  const handleToggleStar = (boardId) => {
-    setBoards((prev) =>
-      prev.map((b) =>
-        b.id === boardId ? { ...b, starred: !b.starred } : b
-      )
-    );
-  };
-
-  // Custom Column handlers
-  const handleAddColumn = (title, color) => {
-    if (!activeBoard) return;
-    const newCol = { id: `col-${Date.now()}`, title, color };
-    setBoards((prev) =>
-      prev.map((b) =>
-        b.id === activeBoard.id
-          ? { ...b, columns: [...(b.columns || []), newCol] }
-          : b
-      )
-    );
-    showToast(`Column "${title}" added`);
-  };
-
-  const handleRenameColumn = (colId, newTitle) => {
-    if (!activeBoard) return;
-    setBoards((prev) =>
-      prev.map((b) =>
-        b.id === activeBoard.id
-          ? {
-              ...b,
-              columns: b.columns.map((c) =>
-                c.id === colId ? { ...c, title: newTitle } : c
-              ),
-            }
-          : b
-      )
-    );
-    showToast('Column renamed');
-  };
-
-  const handleChangeColumnColor = (colId, color) => {
-    if (!activeBoard) return;
-    setBoards((prev) =>
-      prev.map((b) =>
-        b.id === activeBoard.id
-          ? {
-              ...b,
-              columns: b.columns.map((c) =>
-                c.id === colId ? { ...c, color } : c
-              ),
-            }
-          : b
-      )
-    );
-    showToast('Column color updated');
-  };
-
-  const handleDeleteColumn = (colId) => {
-    if (!activeBoard) return;
-    setBoards((prev) =>
-      prev.map((b) =>
-        b.id === activeBoard.id
-          ? { ...b, columns: b.columns.filter((c) => c.id !== colId) }
-          : b
-      )
-    );
-    setTasks((prev) =>
-      prev.filter((t) => !(t.boardId === activeBoard.id && t.status === colId))
-    );
-    showToast('Column deleted');
-  };
-
-  // Access & Members handlers
-  const handleGrantAccess = (email, role) => {
-    if (!activeBoard) return;
-    const cleanEmail = email.trim().toLowerCase();
-    const isKnownUser = members.some(
-      (m) => m.email.toLowerCase() === cleanEmail
-    );
-    const newEntry = {
-      email: cleanEmail,
-      role,
-      status: isKnownUser ? 'active' : 'pending',
-      addedAt: formatTodayShort(),
-    };
-    setBoards((prev) =>
-      prev.map((b) =>
-        b.id === activeBoard.id
-          ? {
-              ...b,
-              isPrivate: false,
-              accessList: [...(b.accessList || []), newEntry],
-            }
-          : b
-      )
-    );
-    showToast(
-      isKnownUser
-        ? `Granted ${role} access to ${cleanEmail}`
-        : `Invite sent to ${cleanEmail}`
-    );
-  };
-
-  const handleUpdateRole = (email, newRole) => {
-    if (!activeBoard) return;
-    setBoards((prev) =>
-      prev.map((b) =>
-        b.id === activeBoard.id
-          ? {
-              ...b,
-              accessList: b.accessList.map((e) =>
-                e.email.toLowerCase() === email.toLowerCase()
-                  ? { ...e, role: newRole }
-                  : e
-              ),
-            }
-          : b
-      )
-    );
-    showToast(`Updated role for ${email}`);
-  };
-
-  const handleRevokeAccess = (email) => {
-    if (!activeBoard) return;
-    const revokedMember = members.find(
-      (m) => m.email.toLowerCase() === email.toLowerCase()
-    );
-    setBoards((prev) =>
-      prev.map((b) => {
-        if (b.id !== activeBoard.id) return b;
-        const nextList = b.accessList.filter(
-          (e) => e.email.toLowerCase() !== email.toLowerCase()
-        );
-        return {
-          ...b,
-          isPrivate: nextList.length <= 1,
-          accessList: nextList,
-        };
-      })
-    );
-    if (revokedMember) {
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.boardId === activeBoard.id &&
-          (t.assigneeIds || []).includes(revokedMember.id)
-            ? {
-                ...t,
-                assigneeIds: t.assigneeIds.filter(
-                  (id) => id !== revokedMember.id
-                ),
-              }
-            : t
-        )
-      );
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('taskflow-dark-mode', String(darkMode));
+    } catch {
+      // ignore storage errors
     }
-    showToast(`Revoked access for ${email}`);
-  };
+  }, [darkMode]);
 
-  // Task handlers
-  const handleMoveTask = (taskId, newStatus) => {
-    const colTitle =
-      activeBoard?.columns?.find((c) => c.id === newStatus)?.title || newStatus;
-    setTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
-    );
-    showToast(`Task moved to ${colTitle}`);
-  };
-
-  const handleQuickAddTask = (status, title) => {
-    if (!activeBoard) return;
-    const newTask = {
-      id: `t-${Date.now()}`,
-      boardId: activeBoard.id,
-      title,
-      description: '',
-      status,
-      assigneeIds: [user.id],
-      dueDate: '',
-      priority: 'medium',
-      labels: [],
-      coverColor: '',
-      checklist: [],
-      comments: [],
-    };
-    setTasks((prev) => [...prev, newTask]);
-    showToast('Task added');
-  };
-
-  const handleSaveTask = (payload) => {
-    if (payload.id) {
-      setTasks((prev) =>
-        prev.map((t) => (t.id === payload.id ? { ...t, ...payload } : t))
-      );
-      showToast('Task updated');
-    } else {
-      const newTask = {
-        ...payload,
-        id: `t-${Date.now()}`,
-        boardId: activeBoard.id,
-      };
-      setTasks((prev) => [...prev, newTask]);
-      showToast('Task created');
+  // Listen to Supabase auth state
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthLoading(false);
+      return undefined;
     }
-  };
 
-  const handleDeleteTask = (taskId) => {
-    setTasks((prev) => prev.filter((t) => t.id !== taskId));
-    showToast('Task deleted');
-  };
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      setSession(data?.session || null);
+      setAuthLoading(false);
+    });
 
-  if (!user) {
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (event, nextSession) => {
+        setSession(nextSession);
+        if (event === 'PASSWORD_RECOVERY') {
+          setIsRecoveryMode(true);
+        }
+        if (event === 'SIGNED_OUT') {
+          setColumns([]);
+          setTasks([]);
+          setIsRecoveryMode(false);
+        }
+      }
+    );
+
+    return () => {
+      mounted = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  const user = session?.user || null;
+
+  const fetchBoardData = useCallback(async () => {
+    if (!supabase || !user) return;
+    setDataLoading(true);
+    try {
+      const [colsRes, tasksRes] = await Promise.all([
+        supabase
+          .from('board_columns')
+          .select('id, title, color, position')
+          .eq('user_id', user.id)
+          .order('position', { ascending: true }),
+        supabase
+          .from('tasks')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: true }),
+      ]);
+
+      if (colsRes.error) throw colsRes.error;
+      if (tasksRes.error) throw tasksRes.error;
+
+      setColumns(colsRes.data || []);
+      setTasks((tasksRes.data || []).map(mapTaskFromDb));
+    } catch (err) {
+      showToast(err?.message || 'Failed to load workspace data');
+    } finally {
+      setDataLoading(false);
+    }
+  }, [user, showToast]);
+
+  useEffect(() => {
+    if (user && !isRecoveryMode) {
+      fetchBoardData();
+    }
+  }, [user, isRecoveryMode, fetchBoardData]);
+
+  // Explicit configuration error when env vars are missing
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-rose-200 shadow-sm p-6 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg font-semibold text-slate-900">
+            Supabase Configuration Missing
+          </h1>
+          <p className="text-sm text-slate-600 mt-2">
+            TaskFlow requires real Supabase credentials to run. Please set the
+            following environment variables:
+          </p>
+          <ul className="mt-4 space-y-1 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg p-3 text-rose-700">
+            {missingEnvVars.map((name) => (
+              <li key={name}>{name}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    );
+  }
+
+  // Loading skeleton while checking auth session
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 p-8 space-y-4 animate-pulse">
+          <div className="h-6 w-32 bg-slate-200 rounded mx-auto" />
+          <div className="h-10 w-full bg-slate-100 rounded-lg" />
+          <div className="h-10 w-full bg-slate-100 rounded-lg" />
+          <div className="h-10 w-full bg-indigo-100 rounded-lg" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || isRecoveryMode) {
     return (
       <AuthPage
-        onLogin={(loggedInUser) => {
-          setUser(loggedInUser);
-          setCurrentView('dashboard');
-          // If this email wasn't in members yet, add it
-          setMembers((prev) =>
-            prev.some(
-              (m) => m.email.toLowerCase() === loggedInUser.email.toLowerCase()
-            )
-              ? prev
-              : [...prev, loggedInUser]
-          );
-        }}
+        isRecoveryMode={isRecoveryMode}
+        onRecoveryComplete={() => setIsRecoveryMode(false)}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
       />
     );
   }
 
+  // Column mutations
+  const handleAddColumn = async (title, color) => {
+    const position = columns.length;
+    const { data, error } = await supabase
+      .from('board_columns')
+      .insert({ user_id: user.id, title, color, position })
+      .select()
+      .single();
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    setColumns((prev) => [...prev, data]);
+    showToast(`Column "${title}" created`);
+  };
+
+  const handleRenameColumn = async (colId, newTitle) => {
+    const { error } = await supabase
+      .from('board_columns')
+      .update({ title: newTitle })
+      .eq('id', colId)
+      .eq('user_id', user.id);
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    setColumns((prev) =>
+      prev.map((c) => (c.id === colId ? { ...c, title: newTitle } : c))
+    );
+    showToast('Column renamed');
+  };
+
+  const handleChangeColumnColor = async (colId, color) => {
+    const { error } = await supabase
+      .from('board_columns')
+      .update({ color })
+      .eq('id', colId)
+      .eq('user_id', user.id);
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    setColumns((prev) =>
+      prev.map((c) => (c.id === colId ? { ...c, color } : c))
+    );
+  };
+
+  const handleDeleteColumn = async (colId) => {
+    const { error } = await supabase
+      .from('board_columns')
+      .delete()
+      .eq('id', colId)
+      .eq('user_id', user.id);
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    setColumns((prev) => prev.filter((c) => c.id !== colId));
+    setTasks((prev) => prev.filter((t) => t.columnId !== colId));
+    showToast('Column deleted');
+  };
+
+  // Task mutations
+  const ensureColumnId = async (preferredId) => {
+    if (preferredId) return preferredId;
+    if (columns.length > 0) return columns[0].id;
+    const { data, error } = await supabase
+      .from('board_columns')
+      .insert({ user_id: user.id, title: 'To Do', color: 'indigo', position: 0 })
+      .select()
+      .single();
+    if (error) throw error;
+    setColumns([data]);
+    return data.id;
+  };
+
+  const handleMoveTask = async (taskId, targetColumnId) => {
+    const prevTasks = tasks;
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, columnId: targetColumnId } : t))
+    );
+    const { error } = await supabase
+      .from('tasks')
+      .update({ column_id: targetColumnId })
+      .eq('id', taskId)
+      .eq('user_id', user.id);
+    if (error) {
+      setTasks(prevTasks);
+      showToast(error.message);
+      return;
+    }
+    const colTitle = columns.find((c) => c.id === targetColumnId)?.title;
+    showToast(colTitle ? `Moved to ${colTitle}` : 'Task moved');
+  };
+
+  const handleQuickAddTask = async (columnId, title) => {
+    const { data, error } = await supabase
+      .from('tasks')
+      .insert({
+        user_id: user.id,
+        column_id: columnId,
+        title,
+        priority: 'medium',
+      })
+      .select()
+      .single();
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    setTasks((prev) => [...prev, mapTaskFromDb(data)]);
+    showToast('Task added');
+  };
+
+  const handleSaveTask = async (payload) => {
+    try {
+      const resolvedColumnId = await ensureColumnId(payload.columnId);
+      const dbPayload = {
+        user_id: user.id,
+        column_id: resolvedColumnId,
+        title: payload.title,
+        description: payload.description,
+        due_date: payload.dueDate || null,
+        priority: payload.priority,
+        labels: payload.labels,
+        cover_color: payload.coverColor,
+        submission_url: payload.submissionUrl || null,
+        checklist: payload.checklist,
+      };
+
+      if (payload.id) {
+        const { data, error } = await supabase
+          .from('tasks')
+          .update(dbPayload)
+          .eq('id', payload.id)
+          .eq('user_id', user.id)
+          .select()
+          .single();
+        if (error) throw error;
+        setTasks((prev) =>
+          prev.map((t) => (t.id === payload.id ? mapTaskFromDb(data) : t))
+        );
+        showToast('Task updated');
+      } else {
+        const { data, error } = await supabase
+          .from('tasks')
+          .insert(dbPayload)
+          .select()
+          .single();
+        if (error) throw error;
+        setTasks((prev) => [...prev, mapTaskFromDb(data)]);
+        showToast('Task created');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to save task');
+    }
+  };
+
+  const handleDeleteTask = async (taskId) => {
+    const { error } = await supabase
+      .from('tasks')
+      .delete()
+      .eq('id', taskId)
+      .eq('user_id', user.id);
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    showToast('Task deleted');
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+  };
+
   return (
-    <div className="min-h-screen text-slate-900">
+    <div className="min-h-screen">
       <Navbar
-        user={user}
-        onLogout={() => {
-          setUser(null);
-          setActiveBoardId(null);
-          setCurrentView('dashboard');
-        }}
-        onLogoClick={goToDashboard}
+        user={getUserProfile(user)}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+        onLogout={handleLogout}
+        onLogoClick={() => {}}
       />
 
-      {currentView === 'dashboard' || !activeBoard ? (
-        <BoardsDashboard
-          boards={boards}
-          tasks={tasks}
-          members={members}
-          currentUser={user}
-          onSelectBoard={openBoard}
-          onOpenCreateBoard={() => setShowCreateBoard(true)}
-          onToggleStar={handleToggleStar}
-        />
-      ) : currentView === 'access' ? (
-        <MembersAccessPage
-          board={activeBoard}
-          members={members}
-          currentUser={user}
-          onBack={() => setCurrentView('board')}
-          onGrantAccess={handleGrantAccess}
-          onUpdateRole={handleUpdateRole}
-          onRevokeAccess={handleRevokeAccess}
-        />
-      ) : (
-        <KanbanBoard
-          board={activeBoard}
-          tasks={activeBoardTasks}
-          members={members}
-          boardMembers={activeBoardMembers}
-          onBack={goToDashboard}
-          onMoveTask={handleMoveTask}
-          onOpenAddTask={(status) =>
-            setTaskModalState({ mode: 'add', status })
-          }
-          onQuickAddTask={handleQuickAddTask}
-          onOpenEditTask={(task) => setTaskModalState({ mode: 'edit', task })}
-          onOpenAccessPage={() => setCurrentView('access')}
-          onToggleStar={handleToggleStar}
-          onOpenEditBoard={() => setShowEditBoard(true)}
-          onAddColumn={handleAddColumn}
-          onRenameColumn={handleRenameColumn}
-          onChangeColumnColor={handleChangeColumnColor}
-          onDeleteColumn={handleDeleteColumn}
-        />
-      )}
+      <KanbanBoard
+        columns={columns}
+        tasks={tasks}
+        loading={dataLoading}
+        onMoveTask={handleMoveTask}
+        onOpenAddTask={(colId) =>
+          setTaskModalState({ mode: 'add', columnId: colId })
+        }
+        onQuickAddTask={handleQuickAddTask}
+        onOpenEditTask={(task) => setTaskModalState({ mode: 'edit', task })}
+        onAddColumn={handleAddColumn}
+        onRenameColumn={handleRenameColumn}
+        onChangeColumnColor={handleChangeColumnColor}
+        onDeleteColumn={handleDeleteColumn}
+      />
 
-      {showCreateBoard && (
-        <CreateBoardModal
-          onClose={() => setShowCreateBoard(false)}
-          onCreate={handleCreateBoard}
-        />
-      )}
-
-      {showEditBoard && activeBoard && (
-        <EditBoardModal
-          board={activeBoard}
-          onClose={() => setShowEditBoard(false)}
-          onSave={handleUpdateBoard}
-        />
-      )}
-
-      {taskModalState && activeBoard && (
+      {taskModalState && (
         <TaskModal
           task={taskModalState.mode === 'edit' ? taskModalState.task : null}
-          defaultStatus={
-            taskModalState.status || activeBoard.columns?.[0]?.id || 'todo'
-          }
-          columns={activeBoard.columns}
-          boardMembers={activeBoardMembers}
-          currentUser={user}
+          defaultColumnId={taskModalState.columnId}
+          columns={columns}
           onClose={() => setTaskModalState(null)}
           onSave={handleSaveTask}
           onDelete={handleDeleteTask}
