@@ -40,6 +40,7 @@ import TaskCard, { TaskCardContent } from './TaskCard';
 function KanbanColumn({
   column,
   tasks,
+  canEditBoard = true,
   onAddTask,
   onQuickAddTask,
   onEditTask,
@@ -88,7 +89,7 @@ function KanbanColumn({
     <div
       ref={setNodeRef}
       className={`w-[292px] sm:w-[308px] shrink-0 flex flex-col rounded-2xl bg-slate-100/85 border transition-all ${
-        isOver
+        isOver && canEditBoard
           ? `border-indigo-300 ring-2 ${style.ring} bg-slate-100`
           : 'border-slate-200/80'
       }`}
@@ -119,90 +120,97 @@ function KanbanColumn({
           </span>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0" ref={menuRef}>
-          <button
-            type="button"
-            onClick={() => onAddTask(column.id)}
-            title={`Add task to ${column.title}`}
-            className="p-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-md cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMenuOpen((prev) => !prev);
-              setConfirmDelete(false);
-            }}
-            className="p-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-md cursor-pointer"
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
+        {canEditBoard && (
+          <div className="flex items-center gap-0.5 shrink-0" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => onAddTask(column.id)}
+              title={`Add task to ${column.title}`}
+              className="p-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-md cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen((prev) => !prev);
+                setConfirmDelete(false);
+              }}
+              className="p-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-md cursor-pointer"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
 
-          {menuOpen && (
-            <div className="absolute right-3 top-11 z-40 w-52 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 text-sm">
-              <button
-                type="button"
-                onClick={() => {
-                  setRenameVal(column.title);
-                  setRenaming(true);
-                  setMenuOpen(false);
-                }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5 text-slate-400" />
-                Rename Column
-              </button>
-
-              <div className="px-3 py-2 border-t border-slate-100">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                  <Palette className="w-3 h-3" />
-                  Column Color
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {COLUMN_COLOR_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      title={opt.label}
-                      onClick={() => {
-                        onChangeColumnColor(column.id, opt.id);
-                        setMenuOpen(false);
-                      }}
-                      className={`w-5 h-5 rounded-full ${opt.accent} cursor-pointer ${
-                        column.color === opt.id ? 'ring-2 ring-offset-1 ring-slate-700' : ''
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 mt-1 pt-1">
+            {menuOpen && (
+              <div className="absolute right-3 top-11 z-40 w-52 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 text-sm">
                 <button
                   type="button"
                   onClick={() => {
-                    if (tasks.length > 0 && !confirmDelete) {
-                      setConfirmDelete(true);
-                      return;
-                    }
-                    onDeleteColumn(column.id);
+                    setRenameVal(column.title);
+                    setRenaming(true);
                     setMenuOpen(false);
-                    setConfirmDelete(false);
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-left text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  className="w-full flex items-center gap-2 px-3 py-2 text-left text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {confirmDelete ? `Confirm Delete (${tasks.length})` : 'Delete Column'}
+                  <Pencil className="w-3.5 h-3.5 text-slate-400" />
+                  Rename Column
                 </button>
+
+                <div className="px-3 py-2 border-t border-slate-100">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    <Palette className="w-3 h-3" />
+                    Column Color
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {COLUMN_COLOR_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.label}
+                        onClick={() => {
+                          onChangeColumnColor(column.id, opt.id);
+                          setMenuOpen(false);
+                        }}
+                        className={`w-5 h-5 rounded-full ${opt.accent} cursor-pointer ${
+                          column.color === opt.id ? 'ring-2 ring-offset-1 ring-slate-700' : ''
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-100 mt-1 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (tasks.length > 0 && !confirmDelete) {
+                        setConfirmDelete(true);
+                        return;
+                      }
+                      onDeleteColumn(column.id);
+                      setMenuOpen(false);
+                      setConfirmDelete(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-left text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {confirmDelete ? `Confirm Delete (${tasks.length})` : 'Delete Column'}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="px-3 pb-2 flex-1 space-y-2.5 min-h-[120px]">
         {tasks.map((task) => (
-          <TaskCard key={task.id} task={task} onClick={() => onEditTask(task)} />
+          <TaskCard
+            key={task.id}
+            task={task}
+            canEdit={canEditBoard}
+            onClick={() => onEditTask(task)}
+          />
         ))}
         {tasks.length === 0 && (
           <div className="h-24 rounded-xl border border-dashed border-slate-200 flex items-center justify-center text-xs text-slate-400">
@@ -211,53 +219,55 @@ function KanbanColumn({
         )}
       </div>
 
-      <div className="p-3 pt-1">
-        {quickAddOpen ? (
-          <form onSubmit={handleQuickSubmit} className="space-y-2">
-            <input
-              type="text"
-              autoFocus
-              value={quickTitle}
-              onChange={(e) => setQuickTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  setQuickAddOpen(false);
-                  setQuickTitle('');
-                }
-              }}
-              placeholder="Enter task title and press Enter..."
-              className="w-full px-3 py-2 text-sm bg-white border border-indigo-300 rounded-xl shadow-xs focus:outline-none"
-            />
-            <div className="flex items-center gap-1.5">
-              <button
-                type="submit"
-                className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer"
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickAddOpen(false);
-                  setQuickTitle('');
+      {canEditBoard && (
+        <div className="p-3 pt-1">
+          {quickAddOpen ? (
+            <form onSubmit={handleQuickSubmit} className="space-y-2">
+              <input
+                type="text"
+                autoFocus
+                value={quickTitle}
+                onChange={(e) => setQuickTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setQuickAddOpen(false);
+                    setQuickTitle('');
+                  }
                 }}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setQuickAddOpen(true)}
-            className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-white rounded-xl transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Add Task
-          </button>
-        )}
-      </div>
+                placeholder="Enter task title and press Enter..."
+                className="w-full px-3 py-2 text-sm bg-white border border-indigo-300 rounded-xl shadow-xs focus:outline-none"
+              />
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer"
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickAddOpen(false);
+                    setQuickTitle('');
+                  }}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setQuickAddOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-white rounded-xl transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Add Task
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -266,6 +276,7 @@ export default function KanbanBoard({
   board,
   columns,
   tasks,
+  canEditBoard = true,
   memberCount = 1,
   loading,
   onBackToDashboard,
@@ -310,13 +321,14 @@ export default function KanbanBoard({
   });
 
   const handleDragStart = (event) => {
+    if (!canEditBoard) return;
     setActiveTask(tasks.find((t) => t.id === event.active.id) || null);
   };
 
   const handleDragEnd = (event) => {
     const { active, over } = event;
     setActiveTask(null);
-    if (!over) return;
+    if (!canEditBoard || !over) return;
     if (!columns.some((c) => c.id === over.id)) return;
     const dragged = tasks.find((t) => t.id === active.id);
     if (dragged && dragged.columnId !== over.id) {
@@ -393,6 +405,11 @@ export default function KanbanBoard({
             <span className="text-xs font-medium text-slate-500 bg-white/80 border border-slate-200 px-2.5 py-0.5 rounded-full">
               {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
             </span>
+            {!canEditBoard && (
+              <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                View only (comments enabled)
+              </span>
+            )}
           </div>
           {board?.description && (
             <p className="text-sm text-slate-500">{board.description}</p>
@@ -415,14 +432,16 @@ export default function KanbanBoard({
               Manage Access
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => onOpenAddTask(columns[0]?.id)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Create task
-          </button>
+          {canEditBoard && (
+            <button
+              type="button"
+              onClick={() => onOpenAddTask(columns[0]?.id)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Create task
+            </button>
+          )}
         </div>
       </div>
 
@@ -536,6 +555,7 @@ export default function KanbanBoard({
                     key={column.id}
                     column={column}
                     tasks={filteredTasks.filter((t) => t.columnId === column.id)}
+                    canEditBoard={canEditBoard}
                     onAddTask={onOpenAddTask}
                     onQuickAddTask={onQuickAddTask}
                     onEditTask={onOpenEditTask}
@@ -545,61 +565,63 @@ export default function KanbanBoard({
                   />
                 ))}
 
-                <div className="w-[272px] shrink-0">
-                  {addingColumn ? (
-                    <form
-                      onSubmit={handleCreateColumnSubmit}
-                      className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3"
-                    >
-                      <input
-                        type="text"
-                        autoFocus
-                        value={newColumnTitle}
-                        onChange={(e) => setNewColumnTitle(e.target.value)}
-                        placeholder="Column title..."
-                        className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none"
-                      />
-                      <div className="flex flex-wrap gap-1.5">
-                        {COLUMN_COLOR_OPTIONS.map((opt) => (
+                {canEditBoard && (
+                  <div className="w-[272px] shrink-0">
+                    {addingColumn ? (
+                      <form
+                        onSubmit={handleCreateColumnSubmit}
+                        className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-3"
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          value={newColumnTitle}
+                          onChange={(e) => setNewColumnTitle(e.target.value)}
+                          placeholder="Column title..."
+                          className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none"
+                        />
+                        <div className="flex flex-wrap gap-1.5">
+                          {COLUMN_COLOR_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setNewColumnColor(opt.id)}
+                              className={`w-5 h-5 rounded-full ${opt.accent} cursor-pointer ${
+                                newColumnColor === opt.id
+                                  ? 'ring-2 ring-offset-1 ring-slate-700'
+                                  : ''
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
                           <button
-                            key={opt.id}
+                            type="submit"
+                            className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer"
+                          >
+                            Add Column
+                          </button>
+                          <button
                             type="button"
-                            onClick={() => setNewColumnColor(opt.id)}
-                            className={`w-5 h-5 rounded-full ${opt.accent} cursor-pointer ${
-                              newColumnColor === opt.id
-                                ? 'ring-2 ring-offset-1 ring-slate-700'
-                                : ''
-                            }`}
-                          />
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="submit"
-                          className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer"
-                        >
-                          Add Column
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAddingColumn(false)}
-                          className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setAddingColumn(true)}
-                      className="w-full h-12 rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 hover:bg-white/70 text-sm font-medium text-slate-500 hover:text-indigo-600 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Add Column
-                    </button>
-                  )}
-                </div>
+                            onClick={() => setAddingColumn(false)}
+                            className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAddingColumn(true)}
+                        className="w-full h-12 rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 hover:bg-white/70 text-sm font-medium text-slate-500 hover:text-indigo-600 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        Add Column
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               <DragOverlay>

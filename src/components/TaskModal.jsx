@@ -28,6 +28,7 @@ export default function TaskModal({
   boardId,
   defaultColumnId,
   columns = [],
+  canEdit = true,
   currentUserId,
   currentUserEmail,
   onClose,
@@ -161,6 +162,7 @@ export default function TaskModal({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!canEdit) return;
     if (!title.trim()) return;
     if (!columnId || !columns.some((c) => c.id === columnId)) {
       setUrlError('Create a column first before saving a task.');
@@ -217,12 +219,14 @@ export default function TaskModal({
           <div className="md:col-span-2 p-5 sm:p-6 space-y-5">
             <input
               type="text"
-              autoFocus={!isEditing}
+              autoFocus={!isEditing && canEdit}
               required
+              readOnly={!canEdit}
+              disabled={!canEdit}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Task title..."
-              className="w-full text-lg font-semibold text-slate-900 placeholder:text-slate-300 bg-transparent border border-transparent hover:border-slate-200 focus:border-indigo-500 focus:bg-white rounded-lg px-2 py-1 -mx-2 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full text-lg font-semibold text-slate-900 placeholder:text-slate-300 bg-transparent border border-transparent hover:border-slate-200 focus:border-indigo-500 focus:bg-white rounded-lg px-2 py-1 -mx-2 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 disabled:opacity-80 disabled:cursor-default"
             />
 
             <div>
@@ -232,10 +236,12 @@ export default function TaskModal({
               </label>
               <textarea
                 rows={3}
+                readOnly={!canEdit}
+                disabled={!canEdit}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Add context, acceptance criteria, or notes..."
-                className="w-full px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"
+                placeholder={canEdit ? 'Add context, acceptance criteria, or notes...' : 'No description'}
+                className="w-full px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none disabled:opacity-80 disabled:cursor-default"
               />
             </div>
 
@@ -248,13 +254,15 @@ export default function TaskModal({
               <div className="flex gap-2">
                 <input
                   type="url"
+                  readOnly={!canEdit}
+                  disabled={!canEdit}
                   value={submissionUrl}
                   onChange={(e) => {
                     setSubmissionUrl(e.target.value);
                     setUrlError('');
                   }}
-                  placeholder="https://drive.google.com/... or https://..."
-                  className="flex-1 px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  placeholder={canEdit ? 'https://drive.google.com/... or https://...' : 'No submission link'}
+                  className="flex-1 px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:opacity-80 disabled:cursor-default"
                 />
                 {submissionUrl && isValidHttpUrl(submissionUrl) && (
                   <a
@@ -457,8 +465,9 @@ export default function TaskModal({
               </label>
               <select
                 value={columnId}
+                disabled={!canEdit}
                 onChange={(e) => setColumnId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-80 disabled:cursor-default"
               >
                 {columns.map((col) => (
                   <option key={col.id} value={col.id}>
@@ -474,9 +483,11 @@ export default function TaskModal({
               </label>
               <input
                 type="date"
+                readOnly={!canEdit}
+                disabled={!canEdit}
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-80 disabled:cursor-default"
               />
               {dueDate && buildGoogleCalendarUrl({ title, description, dueDate, submissionUrl }) && (
                 <a
@@ -564,7 +575,7 @@ export default function TaskModal({
               </div>
             </div>
 
-            {isEditing && (
+            {isEditing && canEdit && (
               <div className="pt-4 border-t border-slate-200">
                 <button
                   type="button"
@@ -588,15 +599,17 @@ export default function TaskModal({
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
           >
-            Cancel
+            {canEdit ? 'Cancel' : 'Close'}
           </button>
-          <button
-            type="submit"
-            disabled={columns.length === 0 || !columnId}
-            className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-xs cursor-pointer"
-          >
-            Save Task
-          </button>
+          {canEdit && (
+            <button
+              type="submit"
+              disabled={columns.length === 0 || !columnId}
+              className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-xs cursor-pointer"
+            >
+              Save Task
+            </button>
+          )}
         </div>
       </form>
     </div>

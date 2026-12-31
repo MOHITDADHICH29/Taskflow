@@ -303,6 +303,16 @@ export default function App() {
 
   const activeBoard = boards.find((b) => b.id === activeBoardId) || null;
   const userProfile = getUserProfile(user);
+  const activeUserRole = (
+    (activeBoard && boardStats[activeBoard.id]?.userRole) ||
+    ''
+  ).toLowerCase();
+  const canEditBoard = Boolean(
+    activeBoard &&
+      (activeBoard.ownerId === user.id ||
+        activeUserRole === 'owner' ||
+        activeUserRole === 'editor')
+  );
 
   const handleCreateBoard = async ({ title, description }) => {
     const { data, error } = await supabase
@@ -336,7 +346,7 @@ export default function App() {
   };
 
   const handleAddColumn = async (title) => {
-    if (!activeBoardId) return;
+    if (!activeBoardId || !canEditBoard) return;
     const { data, error } = await supabase
       .from('board_columns')
       .insert({
@@ -355,6 +365,7 @@ export default function App() {
   };
 
   const handleRenameColumn = async (colId, newTitle) => {
+    if (!canEditBoard) return;
     const { data, error } = await supabase
       .from('board_columns')
       .update({ title: newTitle.trim() })
@@ -372,12 +383,14 @@ export default function App() {
   };
 
   const handleChangeColumnColor = (colId, color) => {
+    if (!canEditBoard) return;
     setColumns((prev) =>
       prev.map((c) => (c.id === colId ? { ...c, color } : c))
     );
   };
 
   const handleDeleteColumn = async (colId) => {
+    if (!canEditBoard) return;
     const { error } = await supabase
       .from('board_columns')
       .delete()
@@ -410,6 +423,7 @@ export default function App() {
   };
 
   const handleMoveTask = async (taskId, targetColumnId) => {
+    if (!canEditBoard) return;
     if (!columns.some((c) => c.id === targetColumnId)) {
       showToast(`Invalid column_id (${targetColumnId}) for active board`);
       return;
@@ -436,6 +450,7 @@ export default function App() {
   };
 
   const handleQuickAddTask = async (columnId, title) => {
+    if (!canEditBoard) return;
     if (!columns.some((c) => c.id === columnId)) {
       showToast('Please select a valid column before creating a task.');
       return;
@@ -463,6 +478,7 @@ export default function App() {
   };
 
   const handleSaveTask = async (payload) => {
+    if (!canEditBoard) return;
     let resolvedColumnId = null;
     try {
       resolvedColumnId = await ensureColumnId(
@@ -516,6 +532,7 @@ export default function App() {
   };
 
   const handleDeleteTask = async (taskId) => {
+    if (!canEditBoard) return;
     const { error } = await supabase.from('tasks').delete().eq('id', taskId);
     if (error) {
       showToast(error.message);
@@ -585,6 +602,7 @@ export default function App() {
             board={activeBoard}
             columns={columns}
             tasks={tasks}
+            canEditBoard={canEditBoard}
             memberCount={boardStats[activeBoard.id]?.memberCount || 1}
             loading={dataLoading}
             onBackToDashboard={handleBackToDashboard}
@@ -616,6 +634,7 @@ export default function App() {
             boardId={activeBoardId}
             defaultColumnId={taskModalState.columnId}
             columns={columns}
+            canEdit={canEditBoard}
             currentUserId={user.id}
             currentUserEmail={user.email}
             onClose={() => setTaskModalState(null)}

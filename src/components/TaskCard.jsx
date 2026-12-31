@@ -142,28 +142,29 @@ export function TaskCardContent({ task, isDragging = false }) {
   );
 }
 
-export default function TaskCard({ task, onClick }) {
+export default function TaskCard({ task, canEdit = true, onClick }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({
       id: task.id,
       data: { task },
+      disabled: !canEdit,
     });
 
   const style = transform
     ? { transform: CSS.Translate.toString(transform) }
     : undefined;
 
-  const gcalUrl = task.dueDate && !isDragging ? buildGoogleCalendarUrl(task) : null;
   return (
     <div
       ref={setNodeRef}
       style={style}
-      {...listeners}
-      {...attributes}
+      {...(canEdit ? listeners : {})}
+      {...(canEdit ? attributes : {})}
+      draggable={canEdit}
       onClick={onClick}
-      className={`cursor-grab active:cursor-grabbing ${
-        isDragging ? 'opacity-30' : ''
-      }`}
+      className={`${
+        canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+      } ${isDragging ? 'opacity-30' : ''}`}
     >
       <TaskCardContent task={task} />
     </div>
