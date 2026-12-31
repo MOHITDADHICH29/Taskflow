@@ -16,6 +16,25 @@ const ROLES = [
   { id: 'viewer', label: 'Viewer', badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' },
 ];
 
+function getMemberInitials(fullName, email, fallbackId) {
+  if (fullName && fullName.trim()) {
+    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  if (email && email.trim()) {
+    const local = email.trim().split('@')[0] || '';
+    const parts = local.split(/[._-]+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return local.slice(0, 2).toUpperCase() || 'U';
+  }
+  return (fallbackId || 'U').slice(0, 2).toUpperCase();
+}
+
 export default function MembersAccessPage({
   board,
   currentUser,
@@ -42,10 +61,42 @@ export default function MembersAccessPage({
       .order('added_at', { ascending: true });
     if (err) {
       setError(err.message);
-    } else {
-      setMembers(data || []);
-      onMembersChanged?.(board.id, (data || []).length);
+      setLoading(false);
+      return;
     }
+
+    const rows = data || [];
+    const memberUserIds = [...new Set(rows.map((m) => m.user_id).filter(Boolean))];
+    let profileMap = {};
+
+    if (memberUserIds.length > 0) {
+      const { data: profilesData } = await supabase
+        .from('profiles')
+        .select('id, email, full_name')
+        .in('id', memberUserIds);
+
+      if (profilesData) {
+        profileMap = Object.fromEntries(
+          profilesData.map((p) => [p.id, p])
+        );
+      }
+    }
+
+    const enriched = rows.map((m) => {
+      const profile = profileMap[m.user_id];
+      const isSelf = m.user_id === currentUser?.id;
+      const email = profile?.email || (isSelf ? currentUser?.email : '') || '';
+      const fullName =
+        profile?.full_name || (isSelf ? currentUser?.name : '') || '';
+      return {
+        ...m,
+        email,
+        full_name: fullName,
+      };
+    });
+
+    setMembers(enriched);
+    onMembersChanged?.(board.id, enriched.length);
     setLoading(false);
   };
 
@@ -205,9 +256,14 @@ export default function MembersAccessPage({
                 {members.map((m) => {
                   const isRowOwner = m.user_id === board.ownerId || m.role === 'owner';
                   const isSelf = m.user_id === currentUser.id;
-                  const initials = isSelf
-                    ? (currentUser.email || 'U').slice(0, 2).toUpperCase()
-                    : m.user_id.slice(0, 2).toUpperCase();
+                  const displayEmail = m.email || (isSelf ? currentUser.email : '') || '';
+                  const primaryLabel = m.full_name || displayEmail || m.user_id;
+                  const showSubEmail = Boolean(m.full_name && displayEmail);
+                  const initials = getMemberInitials(
+                    m.full_name,
+                    displayEmail,
+                    m.user_id
+                  );
                   return (
                     <tr key={m.user_id} className="hover:bg-slate-50/70">
                       <td className="py-3.5 px-5">
@@ -218,7 +274,7 @@ export default function MembersAccessPage({
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="font-medium text-slate-800 truncate">
-                                {isSelf ? currentUser.email : m.user_id}
+                                {primaryLabel}
                               </span>
                               {isRowOwner && (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
@@ -227,6 +283,11 @@ export default function MembersAccessPage({
                                 </span>
                               )}
                             </div>
+                            {showSubEmail && (
+                              <p className="text-xs text-slate-500 truncate">
+                                {displayEmail}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
