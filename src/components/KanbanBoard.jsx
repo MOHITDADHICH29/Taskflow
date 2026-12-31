@@ -21,6 +21,7 @@ import {
   Trash2,
   Link2,
   CalendarPlus,
+  MessageSquare,
 } from 'lucide-react';
 import {
   COLUMN_COLOR_OPTIONS,
@@ -259,6 +260,7 @@ function KanbanColumn({
 }
 
 export default function KanbanBoard({
+  board,
   columns,
   tasks,
   loading,
@@ -351,9 +353,10 @@ export default function KanbanBoard({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            My Workspace
+            {board?.title || 'My Workspace'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
+            {board?.description ? `${board.description} · ` : ''}
             {columns.length} {columns.length === 1 ? 'column' : 'columns'} ·{' '}
             {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
           </p>
@@ -628,7 +631,16 @@ export default function KanbanBoard({
                             className="py-3 px-4 text-right whitespace-nowrap"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <div className="inline-flex items-center gap-2">
+                            <div className="inline-flex items-center gap-2.5">
+                              {Number(task.commentCount || 0) > 0 && (
+                                <span
+                                  className="inline-flex items-center gap-1 text-xs text-slate-500"
+                                  title="Comments"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
+                                  {task.commentCount}
+                                </span>
+                              )}
                               {task.submissionUrl && (
                                 <a
                                   href={task.submissionUrl}

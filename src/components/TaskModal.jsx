@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   X,
   Trash2,
@@ -8,6 +8,9 @@ import {
   Link2,
   ExternalLink,
   CalendarPlus,
+  MessageSquare,
+  Send,
+  Loader2,
 } from 'lucide-react';
 import {
   COVER_COLORS,
@@ -16,14 +19,18 @@ import {
   buildGoogleCalendarUrl,
   isValidHttpUrl,
 } from '../lib/constants';
+import { supabase } from '../lib/supabase';
 
 export default function TaskModal({
   task,
   defaultColumnId,
   columns = [],
+  currentUserId,
+  currentUserEmail,
   onClose,
   onSave,
   onDelete,
+  onCommentCountChange,
 }) {
   const isEditing = Boolean(task);
   const [title, setTitle] = useState(task?.title || '');
@@ -39,6 +46,80 @@ export default function TaskModal({
   const [urlError, setUrlError] = useState('');
   const [checklist, setChecklist] = useState(task?.checklist || []);
   const [newCheckItem, setNewCheckItem] = useState('');
+
+  // Supabase task_comments state
+  const [comments, setComments] = useState([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentBody, setCommentBody] = useState('');
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [commentError, setCommentError] = useState('');
+
+  useEffect(() => {
+    if (!task?.id || !supabase) return;
+    let active = true;
+    setCommentsLoading(true);
+    setCommentError('');
+    supabase
+      .from('task_comments')
+      .select('id, task_id, user_id, body, created_at')
+      .eq('task_id', task.id)
+      .order('created_at', { ascending: true })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setCommentError(error.message);
+        } else {
+          setComments(data || []);
+          onCommentCountChange?.(task.id, (data || []).length);
+        }
+        setCommentsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [task?.id]);
+
+  const handleAddComment = async () => {
+    const body = commentBody.trim();
+    if (!body || !task?.id || !supabase) return;
+    setCommentBusy(true);
+    setCommentError('');
+    const { data, error } = await supabase
+      .from('task_comments')
+      .insert({
+        task_id: task.id,
+        user_id: currentUserId,
+        body,
+      })
+      .select('id, task_id, user_id, body, created_at')
+      .single();
+    setCommentBusy(false);
+    if (error) {
+      setCommentError(error.message);
+      return;
+    }
+    const next = [...comments, data];
+    setComments(next);
+    setCommentBody('');
+    onCommentCountChange?.(task.id, next.length);
+  };
+
+  const handleDeleteComment = async (commentId) => {
+    if (!supabase) return;
+    setCommentError('');
+    const { error } = await supabase
+      .from('task_comments')
+      .delete()
+      .eq('id', commentId)
+      .eq('user_id', currentUserId);
+    if (error) {
+      setCommentError(error.message);
+      return;
+    }
+    const next = comments.filter((c) => c.id !== commentId);
+    setComments(next);
+    onCommentCountChange?.(task.id, next.length);
+  };
 
   const doneCount = checklist.filter((i) => i.done).length;
   const checkProgress =
@@ -261,6 +342,96 @@ export default function TaskModal({
                 </button>
               </div>
             </div>
+
+            {/* Supabase Comments */}
+            {isEditing && (
+              <div className="pt-2 border-t border-slate-100">
+                <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Comments ({comments.length})
+                </label>
+
+                {commentError && (
+                  <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 mb-3">
+                    {commentError}
+                  </p>
+                )}
+
+                {commentsLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-slate-400 py-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Loading comments...
+                  </div>
+                ) : (
+                  <ul className="space-y-2 mb-3 max-h-48 overflow-y-auto pr-1">
+                    {comments.map((cm) => (
+                      <li
+                        key={cm.id}
+                        className="group bg-slate-50 border border-slate-100 rounded-xl px-3 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-[11px] font-medium text-slate-500">
+                            {cm.user_id === currentUserId
+                              ? currentUserEmail || 'You'
+                              : 'Member'}{' '}
+                            ·{' '}
+                            {new Date(cm.created_at).toLocaleString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                          {cm.user_id === currentUserId && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(cm.id)}
+                              className="p-1 text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 cursor-pointer"
+                              title="Delete comment"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-sm text-slate-700 whitespace-pre-wrap">
+                          {cm.body}
+                        </p>
+                      </li>
+                    ))}
+                    {comments.length === 0 && (
+                      <li className="text-xs text-slate-400 py-1">
+                        No comments yet.
+                      </li>
+                    )}
+                  </ul>
+                )}
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={commentBody}
+                    onChange={(e) => setCommentBody(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddComment();
+                      }
+                    }}
+                    placeholder="Write a comment..."
+                    className="flex-1 px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                  <button
+                    type="button"
+                    disabled={commentBusy || !commentBody.trim()}
+                    onClick={handleAddComment}
+                    className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-50 rounded-lg cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Post
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Sidebar */}

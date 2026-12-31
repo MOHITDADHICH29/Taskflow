@@ -1,23 +1,56 @@
-import { LayoutGrid, LogOut, Moon, Sun } from 'lucide-react';
+import { LayoutGrid, LogOut, Moon, Sun, Plus } from 'lucide-react';
 
-export default function Navbar({ user, darkMode, onToggleDarkMode, onLogout, onLogoClick }) {
+export default function Navbar({
+  user,
+  boards = [],
+  activeBoardId,
+  onSelectBoard,
+  onOpenCreateBoard,
+  darkMode,
+  onToggleDarkMode,
+  onLogout,
+}) {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={onLogoClick}
-          className="flex items-center gap-2.5 hover:opacity-85 transition-opacity cursor-pointer"
-        >
-          <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-            <LayoutGrid className="w-4 h-4" />
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+              <LayoutGrid className="w-4 h-4" />
+            </div>
+            <span className="text-base font-semibold tracking-tight text-slate-900">
+              TaskFlow
+            </span>
           </div>
-          <span className="text-base font-semibold tracking-tight text-slate-900">
-            TaskFlow
-          </span>
-        </button>
 
-        <div className="flex items-center gap-2.5 sm:gap-3">
+          {boards.length > 0 && (
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-slate-300 hidden sm:inline">/</span>
+              <select
+                value={activeBoardId || ''}
+                onChange={(e) => onSelectBoard(e.target.value)}
+                className="max-w-[160px] sm:max-w-[220px] px-2.5 py-1.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-lg focus:outline-none truncate cursor-pointer"
+                aria-label="Switch board"
+              >
+                {boards.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={onOpenCreateBoard}
+                title="Create new board"
+                className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={onToggleDarkMode}
@@ -39,7 +72,7 @@ export default function Navbar({ user, darkMode, onToggleDarkMode, onLogout, onL
             >
               {user.initials}
             </div>
-            <div className="hidden sm:flex flex-col leading-tight">
+            <div className="hidden md:flex flex-col leading-tight">
               <span className="text-sm font-medium text-slate-800">
                 {user.name}
               </span>

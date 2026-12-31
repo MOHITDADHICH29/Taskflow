@@ -24,7 +24,7 @@ export function TaskCardContent({ task, isDragging = false }) {
 
   const checklist = task.checklist || [];
   const doneCount = checklist.filter((i) => i.done).length;
-  const commentsCount = (task.comments || []).length;
+  const commentsCount = Number(task.commentCount || 0);
   const hasDescription = Boolean(task.description && task.description.trim());
   const dueStatus = getDueStatus(task.dueDate, task.isCompleted);
 
