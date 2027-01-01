@@ -48,19 +48,31 @@ export default function MembersAccessPage({
   const [role, setRole] = useState('editor');
   const [busy, setBusy] = useState(false);
 
-  const isOwner = currentUser?.id === board?.ownerId;
+  const boardOwnerId = board?.ownerId || board?.owner_id || null;
+  const isOwner = Boolean(
+    currentUser?.id && boardOwnerId && currentUser.id === boardOwnerId
+  );
 
   const loadMembers = async () => {
-    if (!board?.id || !supabase) return;
+    if (!board?.id || !currentUser?.id || !supabase) {
+      setMembers([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
+    setMembers([]);
     const { data, error: err } = await supabase
       .from('board_members')
       .select('board_id, user_id, role, added_at')
       .eq('board_id', board.id)
       .order('added_at', { ascending: true });
     if (err) {
-      setError(err.message);
+      setError(
+        err.code === '42501' || err.status === 403
+          ? 'Access denied: you do not have permission to view members on this board.'
+          : err.message
+      );
       setLoading(false);
       return;
     }
@@ -102,10 +114,14 @@ export default function MembersAccessPage({
 
   useEffect(() => {
     loadMembers();
-  }, [board?.id]);
+  }, [board?.id, currentUser?.id]);
 
   const handleAddMember = async (e) => {
     e.preventDefault();
+    if (!isOwner) {
+      setError('Only the board owner can grant access.');
+      return;
+    }
     const cleanEmail = emailInput.trim().toLowerCase();
     if (!cleanEmail) return;
     setBusy(true);
@@ -117,7 +133,11 @@ export default function MembersAccessPage({
     });
     setBusy(false);
     if (err) {
-      setError(err.message);
+      setError(
+        err.code === '42501' || err.status === 403
+          ? 'Permission denied (403): only the board owner can add members.'
+          : err.message
+      );
       return;
     }
     setEmailInput('');
@@ -126,6 +146,10 @@ export default function MembersAccessPage({
   };
 
   const handleUpdateRole = async (targetUserId, newRole) => {
+    if (!isOwner) {
+      setError('Only the board owner can change roles.');
+      return;
+    }
     setError('');
     const { error: err } = await supabase
       .from('board_members')
@@ -133,13 +157,21 @@ export default function MembersAccessPage({
       .eq('board_id', board.id)
       .eq('user_id', targetUserId);
     if (err) {
-      setError(err.message);
+      setError(
+        err.code === '42501' || err.status === 403
+          ? 'Permission denied (403): only the board owner can update roles.'
+          : err.message
+      );
       return;
     }
     await loadMembers();
   };
 
   const handleRemoveMember = async (targetUserId) => {
+    if (!isOwner) {
+      setError('Only the board owner can remove members.');
+      return;
+    }
     setError('');
     const { error: err } = await supabase
       .from('board_members')
@@ -147,7 +179,11 @@ export default function MembersAccessPage({
       .eq('board_id', board.id)
       .eq('user_id', targetUserId);
     if (err) {
-      setError(err.message);
+      setError(
+        err.code === '42501' || err.status === 403
+          ? 'Permission denied (403): only the board owner can remove members.'
+          : err.message
+      );
       return;
     }
     await loadMembers();

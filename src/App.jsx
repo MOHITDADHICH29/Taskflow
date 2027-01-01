@@ -83,17 +83,22 @@ export default function App() {
     });
     const { data: listener } = supabase.auth.onAuthStateChange(
       (event, nextSession) => {
-        setSession(nextSession);
+        setSession((prevSession) => {
+          const prevUserId = prevSession?.user?.id || null;
+          const nextUserId = nextSession?.user?.id || null;
+          if (event === 'SIGNED_OUT' || prevUserId !== nextUserId) {
+            setBoards([]);
+            setBoardStats({});
+            setActiveBoardId(null);
+            setCurrentView('dashboard');
+            setColumns([]);
+            setTasks([]);
+            setTaskModalState(null);
+          }
+          return nextSession;
+        });
         if (event === 'PASSWORD_RECOVERY') setIsRecoveryMode(true);
-        if (event === 'SIGNED_OUT') {
-          setBoards([]);
-          setBoardStats({});
-          setActiveBoardId(null);
-          setCurrentView('dashboard');
-          setColumns([]);
-          setTasks([]);
-          setIsRecoveryMode(false);
-        }
+        if (event === 'SIGNED_OUT') setIsRecoveryMode(false);
       }
     );
     return () => {
